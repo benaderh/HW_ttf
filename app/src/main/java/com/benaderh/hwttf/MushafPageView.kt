@@ -131,13 +131,13 @@ class MushafPageView @JvmOverloads constructor(
 
                 if (word.isNotEmpty()) {
                     if (tajweed && norm.spec != null) {
-                        drawWordLayer(canvas, fonts.nd, word, wSpec, "nd", lineFontPx, wordLeft, yBase, wi == 0)
-                        drawWordLayer(canvas, fonts.doFont, word, wSpec, "do", lineFontPx, wordLeft, yBase, wi == 0)
+                        drawWordLayer(canvas, fonts.nd, word, wSpec, "nd", lineFontPx, cursorRight, yBase, wi == 0)
+                        drawWordLayer(canvas, fonts.doFont, word, wSpec, "do", lineFontPx, cursorRight, yBase, wi == 0)
                         if (hasAnyDagChar(word)) {
-                            drawWordLayer(canvas, fonts.dag, word, wSpec, "dag", lineFontPx, wordLeft, yBase, wi == 0)
+                            drawWordLayer(canvas, fonts.dag, word, wSpec, "dag", lineFontPx, cursorRight, yBase, wi == 0)
                         }
                         if (hasAnyWaqfChar(word)) {
-                            drawWordLayer(canvas, fonts.waqf, word, wSpec, "waqf", lineFontPx, wordLeft, yBase, wi == 0)
+                            drawWordLayer(canvas, fonts.waqf, word, wSpec, "waqf", lineFontPx, cursorRight, yBase, wi == 0)
                         }
                     } else {
                         paint.typeface = fonts.base
@@ -190,7 +190,7 @@ class MushafPageView @JvmOverloads constructor(
         wSpec: String?,
         mode: String,
         fontPx: Float,
-        wordLeft: Float,
+        wordRight: Float,
         yBase: Float,
         isFirstWord: Boolean
     ) {
@@ -198,6 +198,9 @@ class MushafPageView @JvmOverloads constructor(
         paint.textSize = fontPx
         val clusters = MushafTajweed.computeWordClusters(word, wSpec, mode, riwaya, isFirstWord)
         if (clusters.isEmpty()) return
+
+        val totalAdv = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, word.length)
+        val wordLeft = wordRight - totalAdv
 
         // Group consecutive clusters with identical color & dagLeft
         var runStart = clusters[0].start
@@ -207,8 +210,10 @@ class MushafPageView @JvmOverloads constructor(
 
         fun flushRun() {
             paint.color = MushafTajweed.colorFor(runCode, darkMode)
+            val advToEnd = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runEnd)
+            val runLeft = wordLeft + (totalAdv - advToEnd)
             val dx = if (runDagLeft) -fontPx * 0.15f else 0f
-            canvas.drawTextRun(word, runStart, runEnd, 0, word.length, wordLeft + dx, yBase, true, paint)
+            canvas.drawTextRun(word, runStart, runEnd, 0, word.length, runLeft + dx, yBase, true, paint)
         }
 
         for (i in 1 until clusters.size) {
