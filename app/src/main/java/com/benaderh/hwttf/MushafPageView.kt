@@ -38,9 +38,7 @@ class MushafPageView @JvmOverloads constructor(
             invalidate()
         }
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        isSubpixelTextAlign = true
-    }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val rectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderRect = RectF()
 
