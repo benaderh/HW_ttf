@@ -1,0 +1,231 @@
+package com.benaderh.hwttf
+
+import android.graphics.Color
+
+data class ClusterSpan(
+    val start: Int,
+    val end: Int,
+    val code: Char,
+    val dagLeft: Boolean
+)
+
+data class NormalizedLine(
+    val text: String,
+    val spec: String?
+)
+
+object MushafTajweed {
+    val DIACRITIC_STRIP_REGEX = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]")
+
+    private fun isCombining(ch: Char): Boolean {
+        val c = ch.code
+        return (c in 0x0610..0x061A) ||
+            (c in 0x064B..0x065F) ||
+            (c == 0x0670) ||
+            (c in 0x06D6..0x06ED) ||
+            (c in 0x08D3..0x08FF)
+    }
+
+    fun colorFor(code: Char, darkMode: Boolean): Int {
+        return if (darkMode) {
+            when (code) {
+                '6' -> Color.rgb(255, 77, 77)
+                '4', '5' -> Color.rgb(255, 51, 102)
+                '3' -> Color.rgb(251, 146, 60)
+                '2' -> Color.rgb(234, 179, 8)
+                'g', 'G', 'f', 'i', 'j', 'q', 'b' -> Color.rgb(34, 197, 94)
+                'l', 'n', 's' -> Color.rgb(156, 163, 175)
+                't' -> Color.rgb(96, 165, 250)
+                'k' -> Color.rgb(56, 189, 248)
+                else -> Color.WHITE
+            }
+        } else {
+            when (code) {
+                '6' -> Color.rgb(139, 0, 0)
+                '4', '5' -> Color.rgb(214, 0, 54)
+                '3' -> Color.rgb(234, 88, 12)
+                '2' -> Color.rgb(184, 134, 11)
+                'g', 'G', 'f', 'i', 'j', 'q', 'b' -> Color.rgb(0, 153, 68)
+                'l', 'n', 's' -> Color.rgb(148, 163, 184)
+                't' -> Color.rgb(21, 101, 192)
+                'k' -> Color.rgb(0, 153, 204)
+                else -> Color.rgb(17, 24, 39)
+            }
+        }
+    }
+
+    fun normalizeText(text: String, spec: String?, riwaya: String): NormalizedLine {
+        val outText = StringBuilder(text.length + 8)
+        val outSpec = if (spec != null) StringBuilder(spec.length + 8) else null
+        val n = text.length
+        var i = 0
+        while (i < n) {
+            if (riwaya == "warsh" && i + 1 < n && text[i] == '\u0651' && text[i + 1] == '\u0653') {
+                outText.append('\u065A')
+                if (outSpec != null) {
+                    val c1 = if (i < spec!!.length) spec[i] else '.'
+                    val c2 = if (i + 1 < spec.length) spec[i + 1] else '.'
+                    outSpec.append(if (c2 != '.') c2 else c1)
+                }
+                i += 2
+                continue
+            }
+            val ch = text[i]
+            if (ch == '\u06E2') {
+                outText.append('\u065C')
+                outSpec?.append('b')
+                i++
+                continue
+            }
+            if (ch == ' ' && i + 1 < n && text[i + 1] in '\u0660'..'\u0669') {
+                outText.append('\u202F')
+                outSpec?.append('.')
+                i++
+                continue
+            }
+            outText.append(ch)
+            outSpec?.append(if (spec != null && i < spec.length) spec[i] else '.')
+            if (ch in '\u06D6'..'\u06DC') {
+                val nextIsSpace = i + 1 < n && text[i + 1] == ' '
+                val afterIsAyah = nextIsSpace && i + 2 < n && text[i + 2] in '\u0660'..'\u0669'
+                if ((nextIsSpace && !afterIsAyah) || i == n - 1) {
+                    outText.append('\u2002')
+                    outSpec?.append('.')
+                }
+            }
+            i++
+        }
+        return NormalizedLine(outText.toString(), outSpec?.toString())
+    }
+
+    private fun isAllahMiddleLamTafkhim(text: String, start: Int): Boolean {
+        if (text[start] != 'ل' || start + 1 >= text.length || text[start + 1] != '\u0651') return false
+        var prevIdx = start - 1
+        while (prevIdx >= 0 && isCombining(text[prevIdx])) prevIdx--
+        if (prevIdx < 0 || text[prevIdx] != 'ل') return false
+        var nextIdx = start + 1
+        while (nextIdx < text.length && isCombining(text[nextIdx])) nextIdx++
+        if (nextIdx >= text.length || text[nextIdx] != 'ه') return false
+
+        var before = prevIdx - 1
+        while (before >= 0) {
+            val ch = text[before]
+            if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
+            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+            if (ch == 'ٱ' || ch == 'ا' || ch == ' ' || ch == '\u202F' || ch == '\u2002' || isCombining(ch)) {
+                before--
+                continue
+            }
+            break
+        }
+        return true
+    }
+
+    private fun getEffectiveCode(text: String, spec: String?, i: Int, mode: String): Char {
+        var code = if (spec != null && i < spec.length) spec[i] else '.'
+        if (mode == "dag" && text[i] == '\u0670' && code == '2') {
+            val nxt = if (i + 1 < text.length) text[i + 1] else '\u0000'
+            if (nxt != '\u0653' && nxt != 'ا' && nxt != 'ى' && nxt != 'و' && nxt != 'ي') {
+                code = '3'
+            }
+        }
+        return code
+    }
+
+    fun computeWordClusters(word: String, spec: String?, mode: String, riwaya: String, isFirstWordInLine: Boolean): List<ClusterSpan> {
+        val clusters = ArrayList<ClusterSpan>(word.length)
+        val n = word.length
+        var i = 0
+        while (i < n) {
+            val start = i
+            i++
+            while (i < n && isCombining(word[i])) i++
+            val cluster = word.substring(start, i)
+            var code = getEffectiveCode(word, spec, start, mode)
+
+            if (riwaya == "warsh" && mode == "nd" && word[start] == 'ل' && code == '.') {
+                val prevCtx = word.substring(maxOf(0, start - 4), start)
+                val nextCtx = word.substring(start + 1, minOf(n, start + 5))
+                if (prevCtx.contains('ص') && nextCtx.contains("وٰ")) {
+                    code = 't'
+                }
+            }
+
+            if (mode == "nd" && code == '.' && isAllahMiddleLamTafkhim(word, start)) {
+                code = 't'
+            }
+
+            if (riwaya == "warsh" && mode == "nd" && word[start] == '\u06D2' && code == '.') {
+                val prevCtx = word.substring(maxOf(0, start - 3), start)
+                val nextCtx = word.substring(start + 1, minOf(n, start + 5))
+                if (prevCtx.contains('ش') && nextCtx.contains('ء')) {
+                    code = '3'
+                }
+            }
+
+            if (riwaya == "warsh" && mode == "nd" && word[start] == 'ا' && code == 's') {
+                if ((start == 0 || isFirstWordInLine) && cluster.contains('\u06DF')) {
+                    code = '.'
+                }
+            }
+
+            if (riwaya == "warsh" && mode == "nd" && word[start] == 'و' && code == '3') {
+                if (spec != null && start + 1 < spec.length && spec[start + 1] == 's') {
+                    code = '.'
+                }
+            }
+
+            if (mode == "do") {
+                for (k in (start + 1) until i) {
+                    val ch = word[k]
+                    if (ch == '\u0670' || ch == '\u0653' || ch == '\u08F6' || ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E2' || ch == '\u065C' || ch in '\u06D6'..'\u06DC') {
+                        continue
+                    }
+                    val mCode = getEffectiveCode(word, spec, k, mode)
+                    if (mCode != '.') code = mCode
+                }
+            } else if (mode == "dag") {
+                code = '.'
+                for (k in (start + 1) until i) {
+                    val ch = word[k]
+                    if (ch == '\u0670' || ch == '\u0653' || ch == '\u08F6' || ch == '\u065A' || ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E2' || ch == '\u065C') {
+                        var mCode = getEffectiveCode(word, spec, k, mode)
+                        if (ch == '\u06E2' || ch == '\u065C') {
+                            mCode = 'b'
+                        } else if (ch == '\u08F6' && mCode == '.') {
+                            mCode = getEffectiveCode(word, spec, start, mode)
+                            if (mCode == '.') mCode = '6'
+                        }
+                        if (mCode != '.') {
+                            code = mCode
+                            if (ch == '\u0653' || ch == '\u065A' || ch == '\u06E2' || ch == '\u065C') break
+                        }
+                    }
+                }
+            } else if (mode == "waqf") {
+                code = '.'
+            }
+
+            val dagLeft = (mode == "dag" && word[start] == 'ك' && cluster.contains('\u06EA') && cluster.contains('\u0670'))
+            clusters.add(ClusterSpan(start, i, code, dagLeft))
+        }
+
+        if (mode == "dag") {
+            for (idx in 0 until clusters.size - 2) {
+                val c0 = clusters[idx]
+                val c1 = clusters[idx + 1]
+                val c2 = clusters[idx + 2]
+                if (word.substring(c0.start, c0.end).startsWith('ح') &&
+                    word.substring(c1.start, c1.end).startsWith('م') &&
+                    word.substring(c1.start, c1.end).contains('\u0670') &&
+                    word.substring(c2.start, c2.end).startsWith('ن')
+                ) {
+                    clusters[idx] = c0.copy(code = c1.code)
+                    clusters[idx + 2] = c2.copy(code = c1.code)
+                }
+            }
+        }
+
+        return clusters
+    }
+}

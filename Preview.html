@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مقارنة المصحف الشريف — حفص وورش (صور ↔ TTF)</title>
+  <style>
+    @font-face {
+      font-family: "MushafHafs";
+      src: url("hafs.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafHafsND";
+      src: url("hafs_nd.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafHafsDO";
+      src: url("hafs_do.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafHafsDAG";
+      src: url("hafs_dag.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafHafsWAQF";
+      src: url("hafs_waqf.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafWarsh";
+      src: url("warsh.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafWarshND";
+      src: url("warsh_nd.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafWarshDO";
+      src: url("warsh_do.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafWarshDAG";
+      src: url("warsh_dag.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "MushafWarshWAQF";
+      src: url("warsh_waqf.ttf?v=27") format("truetype");
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --page-bg: #fffdf8;
+      --ink: #111827;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .brand span {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-group {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .btn-group button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-group button.active {
+      background: var(--accent);
+      color: #052e16;
+    }
+    .btn-group button:hover:not(.active) {
+      color: var(--text);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .nav-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .nav-box button {
+      background: #334155;
+      color: var(--text);
+      border: none;
+      border-radius: 5px;
+      padding: 4px 9px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .nav-box button:hover { background: #475569; }
+    .nav-box input[type="number"] {
+      width: 56px;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 6px;
+      text-align: center;
+      font-size: 12.5px;
+    }
+    .nav-box select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 6px;
+      font-size: 12px;
+      max-width: 170px;
+    }
+
+    main {
+      padding: 20px 16px 50px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .stage {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      width: 100%;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+
+    .card-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .mushaf-img-wrap {
+      background: #ffffff;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mushaf-img-wrap img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .mushaf-page {
+      background: var(--page-bg);
+      color: var(--ink);
+      border-radius: 6px;
+      border: 2px solid #cbd5e1;
+      box-shadow: inset 0 0 0 4px #f1f5f9;
+      padding: 16px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      direction: rtl;
+      overflow: hidden;
+    }
+    .mushaf-page.compact-page {
+      justify-content: center;
+      gap: 0.55em;
+    }
+
+    .font-hafs { font-family: "MushafHafs", serif; }
+    .font-hafs-nd { font-family: "MushafHafsND", serif; }
+    .font-hafs-do { font-family: "MushafHafsDO", serif; }
+    .font-hafs-dag { font-family: "MushafHafsDAG", serif; }
+    .font-hafs-waqf { font-family: "MushafHafsWAQF", serif; }
+    .font-warsh { font-family: "MushafWarsh", serif; }
+    .font-warsh-nd { font-family: "MushafWarshND", serif; }
+    .font-warsh-do { font-family: "MushafWarshDO", serif; }
+    .font-warsh-dag { font-family: "MushafWarshDAG", serif; }
+    .font-warsh-waqf { font-family: "MushafWarshWAQF", serif; }
+
+    .m-line {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      min-height: 0;
+    }
+
+    /* Surah header clear frame (إطار واضح) */
+    .m-line.type-sura {
+      justify-content: center;
+      margin: 2px 0;
+    }
+    .sura-frame {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 3px 14px;
+      border: 2px solid #1e293b;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #f1f5f9 0%, #ffffff 22%, #ffffff 78%, #f1f5f9 100%);
+      box-shadow: inset 0 0 0 2px #cbd5e1;
+    }
+    .sura-num {
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      background: #e2e8f0;
+      border: 1px solid #94a3b8;
+      border-radius: 999px;
+      padding: 1px 8px;
+      white-space: nowrap;
+    }
+    .sura-title {
+      font-size: 1.02em;
+      line-height: 1.35;
+      text-align: center;
+      flex: 1;
+      color: #0f172a;
+    }
+
+    /* Dual-layer container for _nd + _do Tajweed rendering */
+    .dual-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .dual-wrap .layer-do {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Basmala centered in the middle of the line */
+    .m-line.type-basmala {
+      justify-content: center;
+    }
+    .m-line.type-basmala .aya-text {
+      text-align: center;
+      text-align-last: center;
+      width: 100%;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+
+    /* Regular Quranic lines */
+    .m-line.type-aya .aya-text {
+      width: 100%;
+      line-height: 1.45;
+      text-align: justify;
+      text-align-last: justify;
+      white-space: nowrap;
+    }
+    .m-line.type-aya.centered .aya-text {
+      text-align: center;
+      text-align-last: center;
+    }
+
+    /* Tajweed color classes matched to Mushaf HI/WI */
+    .tj-6 { color: #8b0000; } /* الأحمر الغامق: مد 6 حركات لزوماً */
+    .tj-4, .tj-5 { color: #d60036; } /* الأحمر القاني: مد مشبع 6 حركات / واجب */
+    .tj-3 { color: #ea580c; } /* الأحمر البرتقالي: مد 2 أو 4 أو 6 جوازاً */
+    .tj-2 { color: #b8860b; } /* اللون الكمّوني: مد حركتان */
+    .tj-g, .tj-G, .tj-f, .tj-i, .tj-j, .tj-q, .tj-b { color: #009944; } /* الأخضر: إخفاء ومواقع الغنة */
+    .tj-h { color: inherit; } /* الميم الأولى في الإدغام الشفوي تبقى بلونها الأساسي */
+    .tj-l, .tj-n, .tj-s { color: #94a3b8; } /* الرمادي: إدغام وما لا يلفظ (الحروف الساكنة/المخفية) */
+    .tj-t { color: #1565c0; } /* الأزرق الغامق: تفخيم */
+    .tj-k { color: #0099cc; } /* الأزرق السماوي: قلقلة */
+    .dag-left { position: relative; left: -0.15em; }
+    .ayah-num { display: inline-block; margin-inline-start: 0.14em; }
+
+    /* الوضع الليلي (خلفية سوداء وحرف أبيض) */
+    .mushaf-page.dark-mode {
+      background: #000000;
+      color: #ffffff;
+      border-color: #334155;
+      box-shadow: inset 0 0 0 4px #111827;
+    }
+    .mushaf-page.dark-mode .sura-frame {
+      border-color: #475569;
+      background: linear-gradient(90deg, #0f172a 0%, #000000 22%, #000000 78%, #0f172a 100%);
+      box-shadow: inset 0 0 0 2px #1e293b;
+    }
+    .mushaf-page.dark-mode .sura-title { color: #ffffff; }
+    .mushaf-page.dark-mode .sura-num {
+      background: #1e293b;
+      color: #e2e8f0;
+      border-color: #475569;
+    }
+    .mushaf-page.dark-mode .tj-6 { color: #ff4d4d; }
+    .mushaf-page.dark-mode .tj-4, .mushaf-page.dark-mode .tj-5 { color: #ff3366; }
+    .mushaf-page.dark-mode .tj-3 { color: #fb923c; }
+    .mushaf-page.dark-mode .tj-2 { color: #eab308; }
+    .mushaf-page.dark-mode .tj-g, .mushaf-page.dark-mode .tj-G,
+    .mushaf-page.dark-mode .tj-f, .mushaf-page.dark-mode .tj-i,
+    .mushaf-page.dark-mode .tj-j, .mushaf-page.dark-mode .tj-q,
+    .mushaf-page.dark-mode .tj-b { color: #22c55e; }
+    .mushaf-page.dark-mode .tj-h { color: inherit; }
+    .mushaf-page.dark-mode .tj-l, .mushaf-page.dark-mode .tj-n, .mushaf-page.dark-mode .tj-s { color: #9ca3af; }
+    .mushaf-page.dark-mode .tj-t { color: #60a5fa; }
+    .mushaf-page.dark-mode .tj-k { color: #38bdf8; }
+
+    /* مفتاح ألوان التجويد */
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 16px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>مقارنة المصحف الشريف — الصور الأصلية ↔ خط TTF</h1>
+      <span>حفص (HI + hafs.ttf / _nd / _do) و ورش (WI + warsh.ttf / _nd / _do) — 604 صفحات</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="btn-group" id="mode-group">
+        <button data-mode="img-hafs" class="active">صورة ↔ خط (حفص)</button>
+        <button data-mode="img-warsh">صورة ↔ خط (ورش)</button>
+        <button data-mode="ttf-both">حفص ↔ ورش (خط)</button>
+        <button data-mode="img-both">حفص ↔ ورش (صور)</button>
+      </div>
+
+      <div class="btn-group" id="style-group">
+        <button data-style="tajweed" class="active">ألوان التجويد (_nd + _do)</button>
+        <button data-style="neutral">خط محايد</button>
+      </div>
+
+      <div class="btn-group" id="theme-group">
+        <button data-theme="light" class="active">نهاري (أبيض)</button>
+        <button data-theme="dark">الوضع الليلي (أسود)</button>
+      </div>
+
+      <div class="nav-box">
+        <button id="prev-btn" title="الصفحة السابقة">◀</button>
+        <span>صفحة</span>
+        <input type="number" id="page-input" min="0" max="607" value="604" />
+        <button id="next-btn" title="الصفحة التالية">▶</button>
+        <select id="sura-select" title="انتقال إلى السورة"></select>
+      </div>
+
+      <div class="nav-box">
+        <span>الحجم</span>
+        <input type="range" id="zoom-slider" min="340" max="760" value="480" />
+        <span id="zoom-val">480px</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="legend-bar">
+    <span class="legend-item"><i class="legend-dot" style="background:#8b0000"></i>مد 6 حركات لزوماً</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#d60036"></i>مد مشبع 6 / واجب 4-5</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#ea580c"></i>مد 2 أو 4 أو 6 جوازاً</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#b8860b"></i>مد حركتان (كمّوني)</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#009944"></i>إخفاء ومواقع الغنة (حركتان)</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#94a3b8"></i>إدغام وما لا يُلفظ</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#1b4f9c"></i>تفخيم</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#0099cc"></i>قلقلة</span>
+  </div>
+
+  <main>
+    <div class="stage" id="stage"></div>
+  </main>
+
+  <script src="mushaf_data.js"></script>
+  <script>
+    const state = {
+      page: 604,
+      mode: "img-hafs",
+      tajweed: true,
+      darkMode: false,
+      pageW: 480
+    };
+
+    const suraSelect = document.getElementById("sura-select");
+    const pageInput = document.getElementById("page-input");
+
+    function initSuras() {
+      const opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = "— اختر السورة —";
+      suraSelect.appendChild(opt0);
+
+      (window.MUSHAF_DATA?.suras || []).forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.page;
+        opt.textContent = `${s.sura}. ${s.name} (ص ${s.page})`;
+        suraSelect.appendChild(opt);
+      });
+    }
+
+    function stripDiacriticsLen(str) {
+      return str.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, "").length;
+    }
+
+    function escapeHtml(ch) {
+      if (ch === "&") return "&amp;";
+      if (ch === "<") return "&lt;";
+      if (ch === ">") return "&gt;";
+      return ch;
+    }
+
+    const COMBINING_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF]/;
+
+    function normalizeWarshText(text, spec, riwaya) {
+      let outText = "";
+      let outSpec = "";
+      for (let i = 0; i < text.length; i++) {
+        if (riwaya === "warsh" && text[i] === "\u0651" && text[i + 1] === "\u0653") {
+          outText += "\u065A";
+          const c1 = (spec && spec[i]) || ".";
+          const c2 = (spec && spec[i + 1]) || ".";
+          outSpec += (c2 !== "." ? c2 : c1);
+          i++;
+        } else {
+          const ch = text[i];
+          // استبدال ميم الإقلاب بالعلامة العربية غير المتصلة U+065C حتى لا تتصل بالحرف السابق (صم -> م أخيرة)
+          if (ch === "\u06E2") {
+            outText += "\u065C";
+            if (spec) outSpec += "b";
+            continue;
+          }
+          // إبقاء رقم الآية قريباً من الكلمة التي يختمها (حذف المسافة القابلة للتمدد قبله)
+          if (ch === " " && text[i + 1] >= "\u0660" && text[i + 1] <= "\u0669") {
+            continue;
+          }
+          outText += ch;
+          if (spec) outSpec += spec[i] || ".";
+          // إضافة مسافة واضحة بعد علامة الوقف وقبل الكلمة الموالية (وليس قبل رقم الآية)
+          if (ch >= "\u06D6" && ch <= "\u06DC") {
+            const nextIsSpace = text[i + 1] === " ";
+            const afterSpaceIsAyah = nextIsSpace && text[i + 2] >= "\u0660" && text[i + 2] <= "\u0669";
+            if ((nextIsSpace && !afterSpaceIsAyah) || i === text.length - 1) {
+              outText += "\u2002";
+              if (spec) outSpec += ".";
+            }
+          }
+        }
+      }
+      return { text: outText, spec: spec ? outSpec : spec };
+    }
+
+    function isAllahMiddleLamTafkhim(text, start) {
+      if (text[start] !== "ل" || text[start + 1] !== "\u0651") return false;
+      // Check that this is the second Lam of الله / لله (preceded by ل and followed by ه)
+      let prevIdx = start - 1;
+      while (prevIdx >= 0 && COMBINING_RE.test(text[prevIdx])) prevIdx--;
+      if (prevIdx < 0 || text[prevIdx] !== "ل") return false;
+      let nextIdx = start + 1;
+      while (nextIdx < text.length && COMBINING_RE.test(text[nextIdx])) nextIdx++;
+      if (nextIdx >= text.length || text[nextIdx] !== "ه") return false;
+
+      // Walk backwards before the first Lam to check if preceded by Kasra (ترقيق) or Fatha/Damma (تفخيم)
+      let before = prevIdx - 1;
+      while (before >= 0) {
+        const ch = text[before];
+        if (ch === "\u0650" || ch === "ي" || ch === "ى" || ch === "ۦ") {
+          return false; // مسبوقة بكسرة أو ياء -> ترقيق (أسود)
+        }
+        if (ch === "\u064E" || ch === "\u064F" || ch === "\u064B" || ch === "\u064C" || ch === "\u0670") {
+          return true; // مسبوقة بفتحة أو ضمة -> تفخيم (أزرق)
+        }
+        if (ch === "ٱ" || ch === "ا" || ch === " " || ch === "\u202F" || ch === "\u2002" || COMBINING_RE.test(ch)) {
+          before--;
+          continue;
+        }
+        break;
+      }
+      return true;
+    }
+
+    function getEffectiveCode(text, spec, i, mode) {
+      let code = (spec && spec[i]) ? spec[i] : ".";
+      if (mode === "dag" && text[i] === "\u0670" && code === "2") {
+        const nextCh = text[i + 1] || "";
+        const hasMaddAfter = nextCh === "\u0653" || nextCh === "ا" || nextCh === "ى" || nextCh === "و" || nextCh === "ي";
+        if (!hasMaddAfter) {
+          code = "3"; // الألف الخنجرية برتقالي إلا إذا كان بعدها حرف مد
+        }
+      }
+      return code;
+    }
+
+    function renderLayerHtml(text, spec, mode, riwaya) {
+      // Group each base character with its combining marks so HarfBuzz never splits a cluster across <span>
+      const clusters = [];
+      let i = 0;
+      const len = text.length;
+
+      while (i < len) {
+        const start = i;
+        i++;
+        while (i < len && COMBINING_RE.test(text[i])) {
+          i++;
+        }
+        const cluster = text.slice(start, i);
+        let code = getEffectiveCode(text, spec, start, mode);
+
+        // في رواية ورش: تفخيم اللام في الصلواة (مفتوحة بعد صاد)
+        if (riwaya === "warsh" && mode === "nd" && text[start] === "ل" && code === ".") {
+          const prevCtx = text.slice(Math.max(0, start - 4), start);
+          const nextCtx = text.slice(start + 1, start + 5);
+          if (prevCtx.includes("ص") && nextCtx.includes("وٰ")) {
+            code = "t";
+          }
+        }
+
+        // اللام الوسطى في لفظ الجلالة مفخمة (زرقاء) إذا لم يسبقها كسر
+        if (mode === "nd" && code === "." && isAllahMiddleLamTafkhim(text, start)) {
+          code = "t";
+        }
+
+        // في ورش: الياء في شَےۡء برتقالي
+        if (riwaya === "warsh" && mode === "nd" && text[start] === "\u06D2" && code === ".") {
+          const prevCtx = text.slice(Math.max(0, start - 3), start);
+          const nextCtx = text.slice(start + 1, start + 5);
+          if (prevCtx.includes("ش") && nextCtx.includes("ء")) {
+            code = "3";
+          }
+        }
+
+        // في ورش: اُ۟عۡبُدُواْ الألف الأولى سوداء وليست رمادية
+        if (riwaya === "warsh" && mode === "nd" && text[start] === "ا" && code === "s" && (start === 0 || text[start - 1] === " " || text[start - 1] === "\u202F") && cluster.includes("\u06DF")) {
+          code = ".";
+        }
+
+        // في ورش: الواو في نحو ءَامَنُواْ سوداء وليست برتقالي
+        if (riwaya === "warsh" && mode === "nd" && text[start] === "و" && code === "3" && spec && spec[start + 1] === "s") {
+          code = ".";
+        }
+
+        if (mode === "do") {
+          for (let k = start + 1; k < i; k++) {
+            const ch = text[k];
+            if (ch === "\u0670" || ch === "\u0653" || ch === "\u08F6" || ch === "\u06E5" || ch === "\u06E6" || ch === "\u06E2" || ch === "\u065C" || (ch >= "\u06D6" && ch <= "\u06DC")) continue; // في طبقة _dag و _waqf
+            const mCode = getEffectiveCode(text, spec, k, mode);
+            if (mCode !== ".") {
+              code = mCode;
+            }
+          }
+        } else if (mode === "dag") {
+          code = ".";
+          for (let k = start + 1; k < i; k++) {
+            const ch = text[k];
+            if (ch === "\u0670" || ch === "\u0653" || ch === "\u08F6" || ch === "\u065A" || ch === "\u06E5" || ch === "\u06E6" || ch === "\u06E2" || ch === "\u065C") {
+              let mCode = getEffectiveCode(text, spec, k, mode);
+              if (ch === "\u06E2" || ch === "\u065C") {
+                mCode = "b"; // ميم الإقلاب خضراء في كل القرآن
+              } else if (ch === "\u08F6" && mCode === ".") {
+                mCode = getEffectiveCode(text, spec, start, mode);
+                if (mCode === ".") mCode = "6";
+              }
+              if (mCode !== ".") {
+                code = mCode;
+                if (ch === "\u0653" || ch === "\u065A" || ch === "\u06E2" || ch === "\u065C") break; // الأولوية لحكم المد أو الإقلاب
+              }
+            }
+          }
+        } else if (mode === "waqf") {
+          code = ".";
+        }
+        let extraCls = "";
+        if (mode === "dag" && text[start] === "ك" && cluster.includes("\u06EA") && cluster.includes("\u0670")) {
+          extraCls = " dag-left";
+        }
+        clusters.push({ text: cluster, code, extraCls });
+      }
+
+      // Keep حۡمَٰنِ together in _dag so gly028 forms and colors the dagger alif above م
+      if (mode === "dag") {
+        for (let idx = 0; idx <= clusters.length - 3; idx++) {
+          if (
+            clusters[idx].text.startsWith("ح") &&
+            clusters[idx + 1].text.startsWith("م") &&
+            clusters[idx + 1].text.includes("\u0670") &&
+            clusters[idx + 2].text.startsWith("ن")
+          ) {
+            clusters[idx].code = clusters[idx + 1].code;
+            clusters[idx + 2].code = clusters[idx + 1].code;
+          }
+        }
+      }
+
+      let html = "";
+      let curCls = "";
+      let buf = "";
+      const flush = () => {
+        if (buf) {
+          html += curCls ? `<span class="${curCls}">${buf}</span>` : buf;
+          buf = "";
+        }
+      };
+      for (let idx = 0; idx < clusters.length; idx++) {
+        const { text: cText, code, extraCls } = clusters[idx];
+        // تجميع أرقام الآيات في span ثابت المسافة حتى تبقى قريبة من آيتها
+        if (cText >= "\u0660" && cText <= "\u0669") {
+          flush();
+          curCls = "";
+          let numStr = "";
+          while (idx < clusters.length && clusters[idx].text >= "\u0660" && clusters[idx].text <= "\u0669") {
+            numStr += escapeHtml(clusters[idx].text);
+            idx++;
+          }
+          idx--;
+          html += `<span class="ayah-num">${numStr}</span>`;
+          continue;
+        }
+        const cls = (code !== "." ? `tj-${code}` : "") + (extraCls || "");
+        if (cls !== curCls) {
+          flush();
+          curCls = cls;
+        }
+        for (let k = 0; k < cText.length; k++) {
+          buf += escapeHtml(cText[k]);
+        }
+      }
+      flush();
+      return html;
+    }
+
+    function createImageCard(riwaya) {
+      const isHafs = riwaya === "hafs";
+      const src = isHafs ? `HI/p${state.page}.jpg` : `WI/p${state.page}.png`;
+      const label = isHafs ? `حفص — الصورة الأصلية (p${state.page}.jpg)` : `ورش — الصورة الأصلية (p${state.page}.png)`;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-header">
+          <span>${label}</span>
+          <span class="badge">صورة</span>
+        </div>
+        <div class="mushaf-img-wrap" style="width:${state.pageW}px;">
+          <img src="${src}" alt="${label}" />
+        </div>
+      `;
+      return card;
+    }
+
+    function buildLineContent(item, riwaya) {
+      const norm = normalizeWarshText(item.x, item.j, riwaya);
+      if (state.tajweed && norm.spec) {
+        const wrap = document.createElement("div");
+        wrap.className = "dual-wrap";
+        const nd = document.createElement("div");
+        nd.className = `aya-text layer-nd font-${riwaya}-nd`;
+        nd.innerHTML = renderLayerHtml(norm.text, norm.spec, "nd", riwaya);
+        const doEl = document.createElement("div");
+        doEl.className = `aya-text layer-do font-${riwaya}-do`;
+        doEl.innerHTML = renderLayerHtml(norm.text, norm.spec, "do", riwaya);
+        wrap.appendChild(nd);
+        wrap.appendChild(doEl);
+        if (/[\u0670\u0653\u08F6\u065A\u06E5\u06E6\u06E2\u065C]/.test(norm.text)) {
+          const dagEl = document.createElement("div");
+          dagEl.className = `aya-text layer-do font-${riwaya}-dag`;
+          dagEl.innerHTML = renderLayerHtml(norm.text, norm.spec, "dag", riwaya);
+          wrap.appendChild(dagEl);
+        }
+        if (/[\u06D6-\u06DC]/.test(norm.text)) {
+          const waqfEl = document.createElement("div");
+          waqfEl.className = `aya-text layer-do font-${riwaya}-waqf`;
+          waqfEl.textContent = norm.text;
+          wrap.appendChild(waqfEl);
+        }
+        return wrap;
+      }
+      const span = document.createElement("div");
+      span.className = `aya-text font-${riwaya}`;
+      span.textContent = norm.text;
+      return span;
+    }
+
+    function createTTFCard(riwaya) {
+      const isHafs = riwaya === "hafs";
+      const label = isHafs ? `حفص — خط hafs.ttf (صفحة ${state.page})` : `ورش — خط warsh.ttf (صفحة ${state.page})`;
+      const lines = window.MUSHAF_DATA?.[riwaya]?.[String(state.page)] || [];
+
+      const pageH = Math.round(state.pageW * (906 / 612));
+      const fontSizePx = Math.round(state.pageW * 0.0525);
+      const isCompact = lines.length > 0 && lines.length <= 10;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-header">
+          <span>${label}</span>
+          <span class="badge">${state.tajweed ? "تجويد (_nd + _do)" : "خط محايد"}</span>
+        </div>
+        <div class="mushaf-page font-${riwaya}${state.darkMode ? " dark-mode" : ""}${isCompact ? " compact-page" : ""}" style="width:${state.pageW}px; min-height:${pageH}px; font-size:${fontSizePx}px;"></div>
+      `;
+
+      const pageEl = card.querySelector(".mushaf-page");
+      if (!lines.length) {
+        pageEl.style.justifyContent = "center";
+        pageEl.style.alignItems = "center";
+        pageEl.innerHTML = `<div style="font-family:system-ui;font-size:14px;color:#64748b;">لا يوجد نص لهذه الصفحة (${state.page}) في قاعدة البيانات — صفحة غلاف/ملحق.</div>`;
+        return card;
+      }
+
+      lines.forEach((item, idx) => {
+        const row = document.createElement("div");
+        const nextItem = lines[idx + 1];
+
+        if (item.t === "s") {
+          row.className = "m-line type-sura";
+          row.innerHTML = `
+            <div class="sura-frame">
+              <span class="sura-num">سورة ${item.s || ""}</span>
+              <span class="sura-title"></span>
+              <span class="sura-num">${isHafs ? "حفص" : "ورش"}</span>
+            </div>
+          `;
+          row.querySelector(".sura-title").textContent = item.x;
+        } else if (item.t === "b") {
+          row.className = "m-line type-basmala";
+          row.appendChild(buildLineContent(item, riwaya));
+        } else {
+          const baseLen = stripDiacriticsLen(item.x);
+          const isShortEnd = state.page <= 2 || (nextItem && nextItem.t === "s") || baseLen < 33;
+          row.className = `m-line type-aya${isShortEnd ? " centered" : ""}`;
+          row.appendChild(buildLineContent(item, riwaya));
+        }
+        pageEl.appendChild(row);
+      });
+
+      // Fit any overflowing line cleanly within column width (keeping _nd and _do identical)
+      requestAnimationFrame(() => {
+        pageEl.querySelectorAll(".m-line.type-aya").forEach(row => {
+          const nd = row.querySelector(".layer-nd") || row.querySelector(".aya-text");
+          if (!nd) return;
+          const parentW = row.clientWidth;
+          if (parentW > 0 && nd.scrollWidth > parentW + 2) {
+            const ratio = Math.max(0.76, parentW / nd.scrollWidth).toFixed(3);
+            row.querySelectorAll(".aya-text").forEach(el => {
+              el.style.fontSize = `${ratio}em`;
+            });
+          }
+        });
+      });
+
+      return card;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem("mushaf_preview_state", JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("mushaf_preview_state") || "null");
+        if (saved && typeof saved === "object") {
+          if (typeof saved.page === "number") state.page = Math.max(0, Math.min(607, saved.page));
+          if (saved.mode) state.mode = saved.mode;
+          if (typeof saved.tajweed === "boolean") state.tajweed = saved.tajweed;
+          if (typeof saved.darkMode === "boolean") state.darkMode = saved.darkMode;
+          if (typeof saved.pageW === "number") state.pageW = Math.max(340, Math.min(760, saved.pageW));
+        }
+      } catch (e) {}
+
+      document.querySelectorAll("#mode-group button").forEach(b => b.classList.toggle("active", b.dataset.mode === state.mode));
+      document.querySelectorAll("#style-group button").forEach(b => b.classList.toggle("active", (b.dataset.style === "tajweed") === state.tajweed));
+      document.querySelectorAll("#theme-group button").forEach(b => b.classList.toggle("active", (b.dataset.theme === "dark") === state.darkMode));
+      document.getElementById("zoom-slider").value = state.pageW;
+      document.getElementById("zoom-val").textContent = `${state.pageW}px`;
+    }
+
+    function render() {
+      saveState();
+      const stage = document.getElementById("stage");
+      stage.innerHTML = "";
+      pageInput.value = state.page;
+
+      if (state.mode === "img-hafs") {
+        stage.appendChild(createImageCard("hafs"));
+        stage.appendChild(createTTFCard("hafs"));
+      } else if (state.mode === "img-warsh") {
+        stage.appendChild(createImageCard("warsh"));
+        stage.appendChild(createTTFCard("warsh"));
+      } else if (state.mode === "ttf-both") {
+        stage.appendChild(createTTFCard("hafs"));
+        stage.appendChild(createTTFCard("warsh"));
+      } else {
+        stage.appendChild(createImageCard("hafs"));
+        stage.appendChild(createImageCard("warsh"));
+      }
+    }
+
+    function setPage(p) {
+      const n = Math.max(0, Math.min(607, Number(p) || 1));
+      state.page = n;
+      render();
+    }
+
+    document.querySelectorAll("#mode-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#mode-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        render();
+      });
+    });
+
+    document.querySelectorAll("#style-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#style-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tajweed = btn.dataset.style === "tajweed";
+        render();
+      });
+    });
+
+    document.querySelectorAll("#theme-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#theme-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.darkMode = btn.dataset.theme === "dark";
+        render();
+      });
+    });
+
+    document.getElementById("prev-btn").addEventListener("click", () => setPage(state.page - 1));
+    document.getElementById("next-btn").addEventListener("click", () => setPage(state.page + 1));
+    pageInput.addEventListener("change", e => setPage(e.target.value));
+    suraSelect.addEventListener("change", e => {
+      if (e.target.value) setPage(e.target.value);
+    });
+    document.getElementById("zoom-slider").addEventListener("input", e => {
+      state.pageW = Number(e.target.value);
+      document.getElementById("zoom-val").textContent = `${state.pageW}px`;
+      render();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (document.activeElement === pageInput) return;
+      if (e.key === "ArrowLeft") setPage(state.page + 1);
+      if (e.key === "ArrowRight") setPage(state.page - 1);
+    });
+
+    loadState();
+    initSuras();
+    render();
+  </script>
+</body>
+</html>

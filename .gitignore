@@ -1,0 +1,12 @@
+HI/
+WI/
+quran.sqlite
+android/test_*.png
+android/__pycache__/
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+desktop.ini

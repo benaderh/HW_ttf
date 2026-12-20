@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محاكي أندرويد (HarfBuzz) — مقارنة المصحف الشريف</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand { display: flex; flex-direction: column; gap: 2px; }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .brand span { font-size: 11.5px; color: var(--muted); }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .btn-group {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .btn-group button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-group button.active { background: var(--accent); color: #052e16; }
+    .btn-group button:hover:not(.active) { color: var(--text); background: rgba(255,255,255,0.06); }
+
+    .nav-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .nav-box button {
+      background: #334155;
+      color: var(--text);
+      border: none;
+      border-radius: 5px;
+      padding: 4px 9px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .nav-box button:hover { background: #475569; }
+    .nav-box input[type="number"] {
+      width: 56px;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 6px;
+      text-align: center;
+      font-size: 12.5px;
+    }
+    .nav-box select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 6px;
+      font-size: 12px;
+      max-width: 170px;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 16px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      display: inline-block; border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    main { padding: 20px 16px 50px; display: flex; justify-content: center; }
+    .stage { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; width: 100%; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .card-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .mushaf-img-wrap {
+      background: #ffffff;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mushaf-img-wrap img { width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>محاكي أندرويد (HarfBuzz) — مقارنة المصحف الشريف</h1>
+      <span>رسم مباشر بمحرك تشكيل أندرويد (<code>uharfbuzz</code>) مقابل الصور الأصلية HI / WI</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="btn-group" id="mode-group">
+        <button data-mode="img-hafs">صورة ↔ أندرويد (حفص)</button>
+        <button data-mode="img-warsh" class="active">صورة ↔ أندرويد (ورش)</button>
+        <button data-mode="ttf-both">حفص ↔ ورش (أندرويد)</button>
+        <button data-mode="img-both">حفص ↔ ورش (صور)</button>
+      </div>
+
+      <div class="btn-group" id="style-group">
+        <button data-style="tajweed" class="active">ألوان التجويد</button>
+        <button data-style="neutral">خط محايد</button>
+      </div>
+
+      <div class="btn-group" id="theme-group">
+        <button data-theme="light" class="active">نهاري (أبيض)</button>
+        <button data-theme="dark">الوضع الليلي (أسود)</button>
+      </div>
+
+      <div class="nav-box">
+        <button id="prev-btn" title="الصفحة السابقة">◀</button>
+        <span>صفحة</span>
+        <input type="number" id="page-input" min="0" max="607" value="4" />
+        <button id="next-btn" title="الصفحة التالية">▶</button>
+        <select id="sura-select" title="انتقال إلى السورة"></select>
+      </div>
+
+      <div class="nav-box">
+        <span>الحجم</span>
+        <input type="range" id="zoom-slider" min="340" max="760" value="520" />
+        <span id="zoom-val">520px</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="legend-bar">
+    <span class="legend-item"><i class="legend-dot" style="background:#8b0000"></i>مد 6 حركات لزوماً</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#d60036"></i>مد مشبع 6 / واجب 4-5</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#ea580c"></i>مد 2 أو 4 أو 6 جوازاً</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#b8860b"></i>مد حركتان (كمّوني)</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#009944"></i>إخفاء ومواقع الغنة (حركتان)</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#94a3b8"></i>إدغام وما لا يُلفظ</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#1565c0"></i>تفخيم</span>
+    <span class="legend-item"><i class="legend-dot" style="background:#0099cc"></i>قلقلة</span>
+  </div>
+
+  <main>
+    <div class="stage" id="stage"></div>
+  </main>
+
+  <script src="/mushaf_data.js"></script>
+  <script>
+    const state = {
+      page: 4,
+      mode: "img-warsh",
+      tajweed: true,
+      darkMode: false,
+      pageW: 520
+    };
+
+    const suraSelect = document.getElementById("sura-select");
+    const pageInput = document.getElementById("page-input");
+
+    function initSuras() {
+      const opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = "— اختر السورة —";
+      suraSelect.appendChild(opt0);
+
+      (window.MUSHAF_DATA?.suras || []).forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.page;
+        opt.textContent = `${s.sura}. ${s.name} (ص ${s.page})`;
+        suraSelect.appendChild(opt);
+      });
+    }
+
+    function createImageCard(riwaya) {
+      const isHafs = riwaya === "hafs";
+      const src = isHafs ? `/HI/p${state.page}.jpg` : `/WI/p${state.page}.png`;
+      const label = isHafs ? `حفص — الصورة الأصلية (p${state.page}.jpg)` : `ورش — الصورة الأصلية (p${state.page}.png)`;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-header">
+          <span>${label}</span>
+          <span class="badge">صورة</span>
+        </div>
+        <div class="mushaf-img-wrap" style="width:${state.pageW}px;">
+          <img src="${src}" alt="${label}" />
+        </div>
+      `;
+      return card;
+    }
+
+    function createAndroidCard(riwaya) {
+      const isHafs = riwaya === "hafs";
+      const label = isHafs ? `حفص — محاكي أندرويد HarfBuzz (صفحة ${state.page})` : `ورش — محاكي أندرويد HarfBuzz (صفحة ${state.page})`;
+      const src = `/api/render?riwaya=${riwaya}&page=${state.page}&tajweed=${state.tajweed ? 1 : 0}&dark=${state.darkMode ? 1 : 0}&width=${state.pageW}&t=${Date.now()}`;
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-header">
+          <span>${label}</span>
+          <span class="badge">Android HarfBuzz</span>
+        </div>
+        <div class="mushaf-img-wrap" style="width:${state.pageW}px; background:${state.darkMode ? '#000' : '#fffdf8'};">
+          <img src="${src}" alt="${label}" />
+        </div>
+      `;
+      return card;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem("mushaf_android_preview_state", JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("mushaf_android_preview_state") || "null");
+        if (saved && typeof saved === "object") {
+          if (typeof saved.page === "number") state.page = Math.max(0, Math.min(607, saved.page));
+          if (saved.mode) state.mode = saved.mode;
+          if (typeof saved.tajweed === "boolean") state.tajweed = saved.tajweed;
+          if (typeof saved.darkMode === "boolean") state.darkMode = saved.darkMode;
+          if (typeof saved.pageW === "number") state.pageW = Math.max(340, Math.min(760, saved.pageW));
+        }
+      } catch (e) {}
+
+      document.querySelectorAll("#mode-group button").forEach(b => b.classList.toggle("active", b.dataset.mode === state.mode));
+      document.querySelectorAll("#style-group button").forEach(b => b.classList.toggle("active", (b.dataset.style === "tajweed") === state.tajweed));
+      document.querySelectorAll("#theme-group button").forEach(b => b.classList.toggle("active", (b.dataset.theme === "dark") === state.darkMode));
+      document.getElementById("zoom-slider").value = state.pageW;
+      document.getElementById("zoom-val").textContent = `${state.pageW}px`;
+    }
+
+    function render() {
+      saveState();
+      const stage = document.getElementById("stage");
+      stage.innerHTML = "";
+      pageInput.value = state.page;
+
+      if (state.mode === "img-hafs") {
+        stage.appendChild(createImageCard("hafs"));
+        stage.appendChild(createAndroidCard("hafs"));
+      } else if (state.mode === "img-warsh") {
+        stage.appendChild(createImageCard("warsh"));
+        stage.appendChild(createAndroidCard("warsh"));
+      } else if (state.mode === "ttf-both") {
+        stage.appendChild(createAndroidCard("hafs"));
+        stage.appendChild(createAndroidCard("warsh"));
+      } else {
+        stage.appendChild(createImageCard("hafs"));
+        stage.appendChild(createImageCard("warsh"));
+      }
+    }
+
+    function setPage(p) {
+      state.page = Math.max(0, Math.min(607, Number(p) || 1));
+      render();
+    }
+
+    document.querySelectorAll("#mode-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#mode-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        render();
+      });
+    });
+
+    document.querySelectorAll("#style-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#style-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tajweed = btn.dataset.style === "tajweed";
+        render();
+      });
+    });
+
+    document.querySelectorAll("#theme-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#theme-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.darkMode = btn.dataset.theme === "dark";
+        render();
+      });
+    });
+
+    document.getElementById("prev-btn").addEventListener("click", () => setPage(state.page - 1));
+    document.getElementById("next-btn").addEventListener("click", () => setPage(state.page + 1));
+    pageInput.addEventListener("change", e => setPage(e.target.value));
+    suraSelect.addEventListener("change", e => { if (e.target.value) setPage(e.target.value); });
+    document.getElementById("zoom-slider").addEventListener("input", e => {
+      state.pageW = Number(e.target.value);
+      document.getElementById("zoom-val").textContent = `${state.pageW}px`;
+      render();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (document.activeElement === pageInput) return;
+      if (e.key === "ArrowLeft") setPage(state.page + 1);
+      if (e.key === "ArrowRight") setPage(state.page - 1);
+    });
+
+    loadState();
+    initSuras();
+    render();
+  </script>
+</body>
+</html>

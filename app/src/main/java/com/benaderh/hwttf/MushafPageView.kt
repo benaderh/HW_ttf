@@ -1,0 +1,259 @@
+package com.benaderh.hwttf
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.util.AttributeSet
+import android.view.View
+
+class MushafPageView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    var page: Int = 1
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var riwaya: String = "warsh"
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var tajweed: Boolean = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var darkMode: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isSubpixelTextAlign = true
+    }
+    private val rectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderRect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val bgColor = if (darkMode) Color.BLACK else Color.rgb(255, 253, 248)
+        canvas.drawColor(bgColor)
+
+        val lines = MushafRepository.getPageLines(riwaya, page)
+        if (lines.isEmpty()) return
+
+        val fonts = MushafRepository.getFonts(riwaya)
+        val padX = w * 0.032f
+        val padY = h * 0.024f
+        val availW = w - 2f * padX
+        val baseFontPx = w * 0.0525f
+        val isCompact = lines.size <= 10
+
+        val lineStep: Float
+        val startY: Float
+        if (isCompact) {
+            lineStep = baseFontPx * 1.58f
+            val totalBlockH = lineStep * lines.size
+            startY = (h - totalBlockH) / 2f + baseFontPx * 0.95f
+        } else {
+            lineStep = (h - 2f * padY) / lines.size.toFloat()
+            startY = padY + lineStep * 0.72f
+        }
+
+        for (idx in lines.indices) {
+            val item = lines[idx]
+            val yBase = startY + idx * lineStep
+
+            if (item.type == "s") {
+                drawSurahBanner(canvas, item.text, fonts.base, w, padX, yBase, lineStep, baseFontPx)
+                continue
+            }
+
+            val norm = MushafTajweed.normalizeText(item.text, item.spec, riwaya)
+            val nextItem = if (idx + 1 < lines.size) lines[idx + 1] else null
+            val baseLen = MushafTajweed.DIACRITIC_STRIP_REGEX.replace(item.text, "").length
+            val isCentered = (item.type == "b") || (page <= 2) || (nextItem?.type == "s") || (baseLen < 33)
+
+            // Split into space-separated words so justify distributes space strictly between words
+            val words = norm.text.split(' ')
+            val wordSpecs = if (norm.spec != null) splitSpecBySpaces(norm.text, norm.spec) else null
+
+            val measureTypeface = if (tajweed && norm.spec != null) fonts.nd else fonts.base
+            paint.typeface = measureTypeface
+            paint.textSize = baseFontPx
+
+            val wordWidths = FloatArray(words.size)
+            var wordsSumW = 0f
+            for (wi in words.indices) {
+                val ww = if (words[wi].isEmpty()) 0f else paint.measureText(words[wi])
+                wordWidths[wi] = ww
+                wordsSumW += ww
+            }
+
+            val naturalSpaceW = paint.measureText(" ")
+            val spaceCount = maxOf(0, words.size - 1)
+            val naturalTotalW = wordsSumW + spaceCount * naturalSpaceW
+
+            var lineFontPx = baseFontPx
+            var scale = 1f
+            if (naturalTotalW > availW && naturalTotalW > 0f) {
+                scale = availW / naturalTotalW
+                lineFontPx *= scale
+            }
+
+            val scaledWordsW = wordsSumW * scale
+            val spaceAdvance = if (isCentered || spaceCount == 0) {
+                naturalSpaceW * scale
+            } else {
+                maxOf(naturalSpaceW * scale * 0.7f, (availW - scaledWordsW) / spaceCount)
+            }
+
+            val totalLineW = scaledWordsW + spaceCount * spaceAdvance
+            var cursorRight = if (isCentered) (w + totalLineW) / 2f else (w - padX)
+
+            for (wi in words.indices) {
+                val word = words[wi]
+                val wSpec = wordSpecs?.get(wi)
+                val ww = wordWidths[wi] * scale
+                val wordLeft = cursorRight - ww
+
+                if (word.isNotEmpty()) {
+                    if (tajweed && norm.spec != null) {
+                        drawWordLayer(canvas, fonts.nd, word, wSpec, "nd", lineFontPx, wordLeft, yBase, wi == 0)
+                        drawWordLayer(canvas, fonts.doFont, word, wSpec, "do", lineFontPx, wordLeft, yBase, wi == 0)
+                        if (hasAnyDagChar(word)) {
+                            drawWordLayer(canvas, fonts.dag, word, wSpec, "dag", lineFontPx, wordLeft, yBase, wi == 0)
+                        }
+                        if (hasAnyWaqfChar(word)) {
+                            drawWordLayer(canvas, fonts.waqf, word, wSpec, "waqf", lineFontPx, wordLeft, yBase, wi == 0)
+                        }
+                    } else {
+                        paint.typeface = fonts.base
+                        paint.textSize = lineFontPx
+                        paint.color = MushafTajweed.colorFor('.', darkMode)
+                        canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft, yBase, true, paint)
+                    }
+                }
+                cursorRight -= (ww + spaceAdvance)
+            }
+        }
+    }
+
+    private fun drawSurahBanner(
+        canvas: Canvas,
+        title: String,
+        typeface: Typeface,
+        w: Float,
+        padX: Float,
+        yBase: Float,
+        lineStep: Float,
+        baseFontPx: Float
+    ) {
+        val boxH = lineStep * 0.80f
+        val y0 = yBase - boxH * 0.68f
+        val y1 = y0 + boxH
+        borderRect.set(padX, y0, w - padX, y1)
+
+        rectPaint.style = Paint.Style.FILL
+        rectPaint.color = if (darkMode) Color.rgb(15, 23, 42) else Color.rgb(241, 245, 249)
+        canvas.drawRoundRect(borderRect, 14f, 14f, rectPaint)
+
+        rectPaint.style = Paint.Style.STROKE
+        rectPaint.strokeWidth = maxOf(2f, w * 0.003f)
+        rectPaint.color = if (darkMode) Color.rgb(71, 85, 105) else Color.rgb(30, 41, 59)
+        canvas.drawRoundRect(borderRect, 14f, 14f, rectPaint)
+
+        paint.typeface = typeface
+        paint.textSize = baseFontPx * 0.96f
+        paint.color = if (darkMode) Color.WHITE else Color.rgb(15, 23, 42)
+        val tw = paint.measureText(title)
+        val xLeft = (w - tw) / 2f
+        canvas.drawTextRun(title, 0, title.length, 0, title.length, xLeft, yBase, true, paint)
+    }
+
+    private fun drawWordLayer(
+        canvas: Canvas,
+        typeface: Typeface,
+        word: String,
+        wSpec: String?,
+        mode: String,
+        fontPx: Float,
+        wordLeft: Float,
+        yBase: Float,
+        isFirstWord: Boolean
+    ) {
+        paint.typeface = typeface
+        paint.textSize = fontPx
+        val clusters = MushafTajweed.computeWordClusters(word, wSpec, mode, riwaya, isFirstWord)
+        if (clusters.isEmpty()) return
+
+        // Group consecutive clusters with identical color & dagLeft
+        var runStart = clusters[0].start
+        var runEnd = clusters[0].end
+        var runCode = clusters[0].code
+        var runDagLeft = clusters[0].dagLeft
+
+        fun flushRun() {
+            paint.color = MushafTajweed.colorFor(runCode, darkMode)
+            val dx = if (runDagLeft) -fontPx * 0.15f else 0f
+            canvas.drawTextRun(word, runStart, runEnd, 0, word.length, wordLeft + dx, yBase, true, paint)
+        }
+
+        for (i in 1 until clusters.size) {
+            val c = clusters[i]
+            if (c.code == runCode && c.dagLeft == runDagLeft) {
+                runEnd = c.end
+            } else {
+                flushRun()
+                runStart = c.start
+                runEnd = c.end
+                runCode = c.code
+                runDagLeft = c.dagLeft
+            }
+        }
+        flushRun()
+    }
+
+    private fun splitSpecBySpaces(text: String, spec: String): List<String> {
+        val list = ArrayList<String>()
+        var start = 0
+        for (i in text.indices) {
+            if (text[i] == ' ') {
+                list.add(if (start < spec.length) spec.substring(start, minOf(i, spec.length)) else "")
+                start = i + 1
+            }
+        }
+        list.add(if (start < spec.length) spec.substring(start, minOf(text.length, spec.length)) else "")
+        return list
+    }
+
+    private fun hasAnyDagChar(s: String): Boolean {
+        for (ch in s) {
+            if (ch == '\u0670' || ch == '\u0653' || ch == '\u08F6' || ch == '\u065A' ||
+                ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E2' || ch == '\u065C'
+            ) return true
+        }
+        return false
+    }
+
+    private fun hasAnyWaqfChar(s: String): Boolean {
+        for (ch in s) {
+            if (ch in '\u06D6'..'\u06DC') return true
+        }
+        return false
+    }
+}
