@@ -57,8 +57,7 @@ object MushafRepository {
         warshPages = parseRiwayaPages(root.getJSONObject("warsh"))
 
         val surasArr = root.getJSONArray("suras")
-        val list = ArrayList<SuraEntry>(surasArr.length() + 1)
-        list.add(SuraEntry(sura = 0, page = 0, name = "صفحة الاختبار والقياس"))
+        val list = ArrayList<SuraEntry>(surasArr.length())
         for (i in 0 until surasArr.length()) {
             val obj = surasArr.getJSONObject(i)
             list.add(
@@ -94,39 +93,120 @@ object MushafRepository {
             map[key.toInt()] = lines
         }
         return map
+        loadOverrides(context)
+    }
+
+    data class WordOverride(val text: String, val spec: String)
+
+    private const val OVERRIDES_FILE = "mushaf_overrides.json"
+    private val overrides = HashMap<String, WordOverride>()
+
+    private fun overrideKey(riwaya: String, page: Int, lineIdx: Int, wordIdx: Int): String =
+        "$riwaya:$page:$lineIdx:$wordIdx"
+
+    fun getWordOverride(riwaya: String, page: Int, lineIdx: Int, wordIdx: Int): WordOverride? =
+        overrides[overrideKey(riwaya, page, lineIdx, wordIdx)]
+
+    private fun loadOverrides(context: Context) {
+        overrides.clear()
+        val file = java.io.File(context.filesDir, OVERRIDES_FILE)
+        if (!file.exists()) return
+        try {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val obj = root.getJSONObject(k)
+                overrides[k] = WordOverride(obj.getString("t"), obj.getString("s"))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistOverrides(context: Context) {
+        val root = JSONObject()
+        for ((k, v) in overrides) {
+            val obj = JSONObject()
+            obj.put("t", v.text)
+            obj.put("s", v.spec)
+            root.put(k, obj)
+        }
+        java.io.File(context.filesDir, OVERRIDES_FILE).writeText(root.toString(), Charsets.UTF_8)
+    }
+
+    fun stripWaqfMarks(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            val code = ch.code
+            if (code in 0x06D6..0x06DC || code == 0x06DF || code == 0x06E9) continue
+            sb.append(ch)
+        }
+        return sb.toString()
+    }
+
+    fun saveWordOverride(
+        context: Context,
+        riwaya: String,
+        fromPage: Int,
+        fromLineIdx: Int,
+        fromWordIdx: Int,
+        origWordCore: String,
+        newText: String,
+        newSpec: String,
+        applyForward: Boolean
+    ): Int {
+        val origKey = overrideKey(riwaya, fromPage, fromLineIdx, fromWordIdx)
+        val linesOnPage = getPageLines(riwaya, fromPage)
+        val origLine = linesOnPage.getOrNull(fromLineIdx)
+        val origFullWord = origLine?.let {
+            val norm = MushafTajweed.normalizeText(it.text)
+            norm.text.split(" ").getOrNull(fromWordIdx)
+        } ?: newText
+
+        // Preserve any trailing waqf marks on the target word itself if newText stripped them
+        overrides[origKey] = WordOverride(newText, newSpec)
+        var count = 1
+
+        if (applyForward) {
+            val targetCore = stripWaqfMarks(origWordCore)
+            val newCore = stripWaqfMarks(newText)
+            val newCoreSpec = if (newSpec.length >= newCore.length) newSpec.substring(0, newCore.length) else newSpec.padEnd(newCore.length, '.')
+            for (p in fromPage..604) {
+                val pLines = getPageLines(riwaya, p)
+                for (li in pLines.indices) {
+                    val line = pLines[li]
+                    if (line.type == "s") continue
+                    val norm = MushafTajweed.normalizeText(line.text)
+                    val words = norm.text.split(" ")
+                    for (wi in words.indices) {
+                        if (p == fromPage && (li < fromLineIdx || (li == fromLineIdx && wi <= fromWordIdx))) {
+                            continue
+                        }
+                        val k = overrideKey(riwaya, p, li, wi)
+                        val existing = overrides[k]
+                        val curWord = existing?.text ?: words[wi]
+                        val curCore = stripWaqfMarks(curWord)
+                        if (curCore == targetCore) {
+                            val trailing = curWord.substring(curCore.length)
+                            val trailingSpec = ".".repeat(trailing.length)
+                            overrides[k] = WordOverride(newCore + trailing, newCoreSpec + trailingSpec)
+                            count++
+                        }
+                    }
+                }
+            }
+        }
+        persistOverrides(context)
+        return count
+    }
+
+    fun clearWordOverride(context: Context, riwaya: String, page: Int, lineIdx: Int, wordIdx: Int) {
+        overrides.remove(overrideKey(riwaya, page, lineIdx, wordIdx))
+        persistOverrides(context)
     }
 
     fun getPageLines(riwaya: String, page: Int): List<MushafLine> {
-        if (page == 0) return getCalibrationLines(riwaya)
         return (if (riwaya == "hafs") hafsPages else warshPages)?.get(page) ?: emptyList()
-    }
-
-    private fun getCalibrationLines(riwaya: String): List<MushafLine> {
-        return if (riwaya == "hafs") {
-            listOf(
-                MushafLine(1, "s", "صفحة الاختبار والقياس", 2, null),
-                MushafLine(2, "b", "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", 2, "................lttt....2....lttt..3.."),
-                MushafLine(3, "a", "الٓمٓ ١ ذَٰلِكَ ٱلۡكِتَٰبُ لَا رَيۡبَۛ فِيهِۛ هُدٗى", null, ".6666.....2............2.......tt........3.......n."),
-                MushafLine(4, "a", "ٱلصَّلَوٰةَ وَبِٱلۡأٓخِرَةِ أُوْلَٰٓئِكَ عَلَىٰ", null, ".lttt..s2......s....tt......ss..55..........."),
-                MushafLine(5, "a", "سَوَآءٌ عَلَيۡهِمۡ إِلَّآ أَلَآ قَالُوٓاْ إِنَّا", null, "..55..............44....44....44ss...ggg."),
-                MushafLine(6, "a", "يَجۡعَلُونَ ظُلُمَٰتٞ وَرَعۡدٞ وَبَرۡقٞ صُمُّۢ", null, "..kk.......tt....2.n.ggtt...n.gg..tttn..gggb"),
-                MushafLine(7, "a", "مُحِيطُۢ بِٱلۡكَٰفِرِينَ ١٩ تَجۡعَلُواْ فَلَا نَزَّلۡنَا", null, "....t.b...s....2....3.....kk................"),
-                MushafLine(8, "a", "ذَهَبَ ٱللَّهُ مَرَضٞ فَزَادَهُمُ ٱللَّهُ", null, "..............ttti..............."),
-                MushafLine(9, "a", "كَصَيِّبٖ مِّنَ شَيۡءٖ ٱعۡبُدُواْ وَٱلۡحِجَارَةُۖ", null, ".....nnn.gg................................")
-            )
-        } else {
-            listOf(
-                MushafLine(1, "s", "صفحة الاختبار والقياس", 2, null),
-                MushafLine(2, "b", "بِسۡمِ اِ۬للَّهِ اِ۬لرَّحۡمَٰنِ اِ۬لرَّحِيمِ", 2, "....................lttt....2......lttt....."),
-                MushafLine(3, "a", "أَلَࣶمِّٓۖ ذَٰلِكَ اَ۬لۡكِتَٰبُ لَا رَيۡبَۖ فِيهِ هُدٗى", null, "..66.6666....2..............2.......tt33.............n."),
-                MushafLine(4, "a", "اَ۬لصَّلَوٰةَ وَبِالَاخِرَةِ أُوْلَٰٓئِكَ عَلَىٰ", null, "...lttt..s2...3tt.......ss..55..........."),
-                MushafLine(5, "a", "سَوَآءٌ عَلَيۡهِمُۥٓ إِلَّآ أَلَآ قَالُوٓاْ إِنَّا", null, "..55......44...44....44ss...44ss...ggg."),
-                MushafLine(6, "a", "يَجۡعَلُونَ ظُلُمَٰتٞ وَرَعۡدٞ وَبَرۡقٞۖ صُمُّۢ", null, "..kk.......tt....2.n.ggtt...n.gg..tttn..gggb"),
-                MushafLine(7, "a", "مُحِيطُۢ بِالۡكٰ۪فِرِينَۖ تَجۡعَلُواْ فَلَا نَزَّلۡنَا", null, "....t.b...s....2....3.....kk................"),
-                MushafLine(8, "a", "ذَهَبَ اَ۬للَّهُ مَرَضٞۖ فَزَادَهُمُ اُ۬للَّهُ", null, "................ttti..............."),
-                MushafLine(9, "a", "كَصَيِّبٖ مِّنَ شَےۡءٖ اُ۟عۡبُدُواْ وَالۡحِجَارَةُۖ", null, ".....nnn.gg.....3....s..................")
-            )
-        }
     }
 
     fun getSuras(): List<SuraEntry> = suraList ?: emptyList()
