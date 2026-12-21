@@ -69,6 +69,7 @@ object MushafRepository {
             )
         }
         suraList = list
+        loadOverrides(context)
     }
 
     private fun parseRiwayaPages(obj: JSONObject): Map<Int, List<MushafLine>> {
@@ -93,7 +94,6 @@ object MushafRepository {
             map[key.toInt()] = lines
         }
         return map
-        loadOverrides(context)
     }
 
     data class WordOverride(val text: String, val spec: String)
@@ -156,14 +156,6 @@ object MushafRepository {
         applyForward: Boolean
     ): Int {
         val origKey = overrideKey(riwaya, fromPage, fromLineIdx, fromWordIdx)
-        val linesOnPage = getPageLines(riwaya, fromPage)
-        val origLine = linesOnPage.getOrNull(fromLineIdx)
-        val origFullWord = origLine?.let {
-            val norm = MushafTajweed.normalizeText(it.text)
-            norm.text.split(" ").getOrNull(fromWordIdx)
-        } ?: newText
-
-        // Preserve any trailing waqf marks on the target word itself if newText stripped them
         overrides[origKey] = WordOverride(newText, newSpec)
         var count = 1
 
@@ -176,7 +168,7 @@ object MushafRepository {
                 for (li in pLines.indices) {
                     val line = pLines[li]
                     if (line.type == "s") continue
-                    val norm = MushafTajweed.normalizeText(line.text)
+                    val norm = MushafTajweed.normalizeText(line.text, line.spec, riwaya)
                     val words = norm.text.split(" ")
                     for (wi in words.indices) {
                         if (p == fromPage && (li < fromLineIdx || (li == fromLineIdx && wi <= fromWordIdx))) {
