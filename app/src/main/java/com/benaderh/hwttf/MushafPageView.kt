@@ -112,8 +112,8 @@ class MushafPageView @JvmOverloads constructor(
         if (lines.isEmpty()) return
 
         val fonts = MushafRepository.getFonts(riwaya)
-        val padX = w * 0.022f
-        val padY = h * 0.020f
+        val padX = w * 0.015f
+        val padY = h * 0.018f
         val availW = w - 2f * padX
         val isCompact = lines.size <= 10
 
@@ -122,14 +122,14 @@ class MushafPageView @JvmOverloads constructor(
         val startY: Float
         if (isCompact) {
             val maxCompactStep = (h - 2f * padY) / maxOf(1, lines.size)
-            val rawFont = minOf(w * 0.0585f, maxCompactStep * 0.62f)
+            val rawFont = minOf(w * 0.064f, maxCompactStep * 0.66f)
             baseFontPx = rawFont
-            lineStep = rawFont * 1.58f
+            lineStep = rawFont * 1.56f
             val totalBlockH = lineStep * lines.size
             startY = (h - totalBlockH) / 2f + baseFontPx * 0.95f
         } else {
             lineStep = (h - 2f * padY) / lines.size.toFloat()
-            baseFontPx = minOf(w * 0.0585f, lineStep * 0.62f)
+            baseFontPx = minOf(w * 0.064f, lineStep * 0.68f)
             startY = padY + lineStep * 0.72f
         }
 
@@ -213,7 +213,8 @@ class MushafPageView @JvmOverloads constructor(
                         )
                     )
                     if (tajweed && wSpec != null) {
-                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, wSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy)
+                        val prevWord = if (wi > 0) words[wi - 1] else null
+                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, wSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord)
                     } else {
                         paint.typeface = fonts.base
                         paint.textSize = lineFontPx
@@ -334,7 +335,8 @@ class MushafPageView @JvmOverloads constructor(
             yBase: Float,
             isFirstWord: Boolean,
             dxArr: IntArray? = null,
-            dyArr: IntArray? = null
+            dyArr: IntArray? = null,
+            prevWord: String? = null
         ) {
             val shaped = MushafRepository.getShapedWord(riwaya, word)
             if (shaped != null) {
@@ -350,12 +352,13 @@ class MushafPageView @JvmOverloads constructor(
                 for (g in shaped.glyphs) {
                     val path = TtfGlyphCache.getFont(riwaya, g.layer).getPath(g.gid) ?: continue
                     val charIdx = g.cluster
-                    val code = MushafTajweed.colorCodeForGlyph(word, wSpec, g.layer, charIdx, riwaya, isFirstWord)
+                    val code = MushafTajweed.colorCodeForGlyph(word, wSpec, g.layer, charIdx, riwaya, isFirstWord, prevWord)
                     paint.color = MushafTajweed.colorFor(code, darkMode)
 
+                    val effIdx = if (g.layer == 2) MushafTajweed.resolveDagCharIdx(word, charIdx) else charIdx
                     val dagLeftShift = if (g.layer == 2 && MushafTajweed.isDagLeftMark(word, charIdx)) -fontPx * 0.15f else 0f
-                    val ox = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx + dagLeftShift
-                    val oy = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
+                    val ox = (dxArr?.getOrNull(effIdx) ?: 0) * stepPx + dagLeftShift
+                    val oy = (dyArr?.getOrNull(effIdx) ?: 0) * stepPx
 
                     val xPos = wordLeft + g.gx * scale + ox
                     val yPos = yBase - g.gy * scale + oy

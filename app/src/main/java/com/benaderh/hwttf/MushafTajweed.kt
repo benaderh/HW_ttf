@@ -98,7 +98,7 @@ object MushafTajweed {
         return NormalizedLine(outText.toString(), outSpec?.toString())
     }
 
-    private fun isAllahMiddleLamTafkhim(text: String, start: Int): Boolean {
+    private fun isAllahMiddleLamTafkhim(text: String, start: Int, prevWord: String? = null): Boolean {
         if (text[start] != 'ل' || start + 1 >= text.length || text[start + 1] != '\u0651') return false
         var prevIdx = start - 1
         while (prevIdx >= 0 && isCombining(text[prevIdx])) prevIdx--
@@ -118,6 +118,19 @@ object MushafTajweed {
             }
             break
         }
+        if (!prevWord.isNullOrEmpty()) {
+            var pIdx = prevWord.length - 1
+            while (pIdx >= 0) {
+                val ch = prevWord[pIdx]
+                if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
+                if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+                if (ch == 'ا' || ch == 'ٱ' || ch == '\u06E1' || isCombining(ch) || ch in '\u06D6'..'\u06DC') {
+                    pIdx--
+                    continue
+                }
+                return false
+            }
+        }
         return true
     }
 
@@ -134,13 +147,37 @@ object MushafTajweed {
 
     fun isCombiningMark(ch: Char): Boolean = isCombining(ch)
 
+    fun resolveDagCharIdx(word: String, charIdx: Int): Int {
+        if (charIdx < 0 || charIdx >= word.length) return charIdx
+        val ch = word[charIdx]
+        if (ch == '\u0670' || ch == '\u0653' || ch == '\u08F6' || ch == '\u065A' ||
+            ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E2' || ch == '\u065C'
+        ) {
+            return charIdx
+        }
+        // Ligatures like حۡمَٰنِ (gly028) merge base + dag into cluster = ح; find the dag mark inside it
+        var k = charIdx + 1
+        val limit = minOf(word.length, charIdx + 6)
+        while (k < limit) {
+            val mk = word[k]
+            if (mk == '\u0670' || mk == '\u0653' || mk == '\u08F6' || mk == '\u065A' ||
+                mk == '\u06E5' || mk == '\u06E6' || mk == '\u06E2' || mk == '\u065C'
+            ) {
+                return k
+            }
+            k++
+        }
+        return charIdx
+    }
+
     fun colorCodeForGlyph(
         word: String,
         spec: String?,
         layer: Int,
         charIdx: Int,
         riwaya: String,
-        isFirstWordInLine: Boolean
+        isFirstWordInLine: Boolean,
+        prevWord: String? = null
     ): Char {
         if (charIdx < 0 || charIdx >= word.length) return '.'
         val raw = if (spec != null && charIdx < spec.length) spec[charIdx] else '.'
@@ -153,7 +190,7 @@ object MushafTajweed {
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
                 if (prevCtx.contains('ص') && nextCtx.contains("وٰ")) code = 't'
             }
-            if (code == '.' && isAllahMiddleLamTafkhim(word, charIdx)) code = 't'
+            if (code == '.' && isAllahMiddleLamTafkhim(word, charIdx, prevWord)) code = 't'
             if (riwaya == "warsh" && word[charIdx] == '\u06D2' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 3), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
@@ -177,11 +214,14 @@ object MushafTajweed {
             return if (raw != '.') raw else '.'
         }
         if (layer == 2) {
-            val ch = word[charIdx]
+            val effIdx = resolveDagCharIdx(word, charIdx)
+            val effRaw = if (spec != null && effIdx < spec.length) spec[effIdx] else '.'
+            if (effRaw == '0') return '.'
+            val ch = word[effIdx]
             if (ch == '\u06E2' || ch == '\u065C') {
-                return if (raw != '.') raw else 'b'
+                return if (effRaw != '.') effRaw else 'b'
             }
-            var mCode = getEffectiveCode(word, spec, charIdx, "dag")
+            var mCode = getEffectiveCode(word, spec, effIdx, "dag")
             if (ch == '\u08F6' && mCode == '.') {
                 mCode = getEffectiveCode(word, spec, baseIdx, "dag")
                 if (mCode == '.') mCode = '6'
@@ -190,7 +230,7 @@ object MushafTajweed {
         }
         // layer == 1 (do)
         if (raw != '.') return getEffectiveCode(word, spec, charIdx, "do")
-        return colorCodeForGlyph(word, spec, 0, baseIdx, riwaya, isFirstWordInLine)
+        return colorCodeForGlyph(word, spec, 0, baseIdx, riwaya, isFirstWordInLine, prevWord)
     }
 
     fun isDagLeftMark(word: String, charIdx: Int): Boolean {

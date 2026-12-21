@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         MushafRepository.init(this)
         setContentView(R.layout.activity_main)
 
@@ -92,6 +93,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnEdits).setOnClickListener { showEditsBackupDialog() }
 
         updateButtons()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val isLand = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        viewPager.orientation = if (isLand) ViewPager2.ORIENTATION_VERTICAL else ViewPager2.ORIENTATION_HORIZONTAL
+        adapter.notifyDataSetChanged()
     }
 
     private fun showEditsBackupDialog() {
