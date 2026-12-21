@@ -282,7 +282,7 @@ class MushafPageView @JvmOverloads constructor(
             }
         }
 
-        private fun clusterOffset(c: MushafTajweed.ClusterSpan, mode: String, dxArr: IntArray?, dyArr: IntArray?, fontPx: Float): Pair<Float, Float> {
+        private fun clusterOffset(c: ClusterSpan, mode: String, dxArr: IntArray?, dyArr: IntArray?, fontPx: Float): Pair<Float, Float> {
             var sx = 0
             var sy = 0
             if (mode == "nd") {
