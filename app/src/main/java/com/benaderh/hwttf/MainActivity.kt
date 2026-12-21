@@ -49,6 +49,11 @@ class MainActivity : AppCompatActivity() {
         topToolbar = findViewById(R.id.topToolbar)
 
         adapter = MushafPagerAdapter()
+        viewPager.orientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            ViewPager2.ORIENTATION_VERTICAL
+        } else {
+            ViewPager2.ORIENTATION_HORIZONTAL
+        }
         viewPager.adapter = adapter
         viewPager.offscreenPageLimit = 1
         viewPager.setCurrentItem(currentPage - 1, false)
@@ -186,13 +191,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class MushafPagerAdapter : RecyclerView.Adapter<MushafPagerAdapter.PageHolder>() {
-        inner class PageHolder(val pageView: MushafPageView) : RecyclerView.ViewHolder(pageView)
+        inner class PageHolder(
+            val scrollView: androidx.core.widget.NestedScrollView,
+            val pageView: MushafPageView
+        ) : RecyclerView.ViewHolder(scrollView)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
             val pv = MushafPageView(parent.context).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 )
                 setOnClickListener {
                     topToolbar.visibility = if (topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -210,7 +218,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            return PageHolder(pv)
+            val sv = androidx.core.widget.NestedScrollView(parent.context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                isFillViewport = true
+                addView(pv)
+            }
+            return PageHolder(sv, pv)
         }
 
         override fun onBindViewHolder(holder: PageHolder, position: Int) {
@@ -218,6 +234,7 @@ class MainActivity : AppCompatActivity() {
             holder.pageView.tajweed = tajweed
             holder.pageView.darkMode = darkMode
             holder.pageView.page = position + 1
+            holder.scrollView.scrollTo(0, 0)
         }
 
         override fun getItemCount(): Int = 604

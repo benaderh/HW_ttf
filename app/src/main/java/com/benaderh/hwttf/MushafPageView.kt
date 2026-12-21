@@ -83,6 +83,21 @@ class MushafPageView @JvmOverloads constructor(
         return gestureDetector.onTouchEvent(event)
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        val hSize = MeasureSpec.getSize(heightMeasureSpec)
+        val minLandscapeH = (w * 1.35f).toInt()
+        val finalH = if (hMode == MeasureSpec.UNSPECIFIED) {
+            maxOf(hSize, minLandscapeH)
+        } else if (w > hSize && hSize > 0) {
+            maxOf(hSize, minLandscapeH)
+        } else {
+            hSize
+        }
+        setMeasuredDimension(w, finalH)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         wordHits.clear()
@@ -100,17 +115,21 @@ class MushafPageView @JvmOverloads constructor(
         val padX = w * 0.022f
         val padY = h * 0.020f
         val availW = w - 2f * padX
-        val baseFontPx = w * 0.0585f
         val isCompact = lines.size <= 10
 
         val lineStep: Float
+        val baseFontPx: Float
         val startY: Float
         if (isCompact) {
-            lineStep = baseFontPx * 1.58f
+            val maxCompactStep = (h - 2f * padY) / maxOf(1, lines.size)
+            val rawFont = minOf(w * 0.0585f, maxCompactStep * 0.62f)
+            baseFontPx = rawFont
+            lineStep = rawFont * 1.58f
             val totalBlockH = lineStep * lines.size
             startY = (h - totalBlockH) / 2f + baseFontPx * 0.95f
         } else {
             lineStep = (h - 2f * padY) / lines.size.toFloat()
+            baseFontPx = minOf(w * 0.0585f, lineStep * 0.62f)
             startY = padY + lineStep * 0.72f
         }
 
@@ -119,7 +138,7 @@ class MushafPageView @JvmOverloads constructor(
             val yBase = startY + idx * lineStep
 
             if (item.type == "s") {
-                drawSurahBanner(canvas, item.text, fonts.base, w, padX, yBase, lineStep, baseFontPx)
+                drawSurahBanner(canvas, item.text, item.sura, w, padX, yBase, lineStep, baseFontPx)
                 continue
             }
 
@@ -212,15 +231,15 @@ class MushafPageView @JvmOverloads constructor(
     private fun drawSurahBanner(
         canvas: Canvas,
         title: String,
-        typeface: Typeface,
+        suraNum: Int?,
         w: Float,
         padX: Float,
         yBase: Float,
         lineStep: Float,
         baseFontPx: Float
     ) {
-        val boxH = lineStep * 0.80f
-        val y0 = yBase - boxH * 0.68f
+        val boxH = lineStep * 0.92f
+        val y0 = yBase - boxH * 0.62f
         val y1 = y0 + boxH
         borderRect.set(padX, y0, w - padX, y1)
 
@@ -233,12 +252,40 @@ class MushafPageView @JvmOverloads constructor(
         rectPaint.color = if (darkMode) Color.rgb(71, 85, 105) else Color.rgb(30, 41, 59)
         canvas.drawRoundRect(borderRect, 14f, 14f, rectPaint)
 
-        paint.typeface = typeface
-        paint.textSize = baseFontPx * 0.96f
-        paint.color = if (darkMode) Color.WHITE else Color.rgb(15, 23, 42)
-        val tw = paint.measureText(title)
-        val xLeft = (w - tw) / 2f
-        canvas.drawTextRun(title, 0, title.length, 0, title.length, xLeft, yBase, true, paint)
+        val info = SurahMeta.get(suraNum)
+        val mainColor = if (darkMode) Color.WHITE else Color.rgb(15, 23, 42)
+        val subColor = if (darkMode) Color.rgb(148, 163, 184) else Color.rgb(71, 85, 105)
+
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.style = Paint.Style.FILL
+        paint.color = mainColor
+
+        if (info != null) {
+            paint.textSize = minOf(baseFontPx * 0.78f, boxH * 0.42f)
+            val titleW = paint.measureText(title)
+            val titleY = y0 + boxH * 0.46f
+            canvas.drawText(title, (w - titleW) / 2f, titleY, paint)
+
+            paint.typeface = Typeface.DEFAULT
+            paint.textSize = minOf(baseFontPx * 0.50f, boxH * 0.28f)
+            paint.color = subColor
+            val typeLabel = if (info.isMakki) "مكية" else "مدنية"
+            val typeW = paint.measureText(typeLabel)
+            canvas.drawText(typeLabel, (w - typeW) / 2f, y0 + boxH * 0.82f, paint)
+
+            val sideY = y0 + boxH * 0.60f
+            val innerPad = padX + w * 0.025f
+            val orderLabel = "ترتيبها: ${info.number}"
+            val orderW = paint.measureText(orderLabel)
+            canvas.drawText(orderLabel, w - innerPad - orderW, sideY, paint)
+
+            val ayahsLabel = "آياتها: ${info.ayahCount}"
+            canvas.drawText(ayahsLabel, innerPad, sideY, paint)
+        } else {
+            paint.textSize = minOf(baseFontPx * 0.80f, boxH * 0.48f)
+            val tw = paint.measureText(title)
+            canvas.drawText(title, (w - tw) / 2f, y0 + boxH * 0.64f, paint)
+        }
     }
 
     private fun splitSpecBySpaces(text: String, spec: String): List<String> {
