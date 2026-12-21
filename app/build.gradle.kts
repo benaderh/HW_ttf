@@ -11,13 +11,27 @@ android {
         applicationId = "com.benaderh.hwttf"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        val runNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = 10 + runNum
+        versionName = "1.0.$runNum"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("mushaf.keystore")
+            storePassword = "mushaf123"
+            keyAlias = "mushaf"
+            keyPassword = "mushaf123"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

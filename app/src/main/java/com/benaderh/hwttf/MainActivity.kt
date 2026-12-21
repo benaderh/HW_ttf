@@ -84,8 +84,60 @@ class MainActivity : AppCompatActivity() {
 
         btnPage.setOnClickListener { showGoToPageDialog() }
         btnSura.setOnClickListener { showSurahPickerDialog() }
+        findViewById<Button>(R.id.btnEdits).setOnClickListener { showEditsBackupDialog() }
 
         updateButtons()
+    }
+
+    private fun showEditsBackupDialog() {
+        val count = MushafRepository.getOverrideCount()
+        val options = arrayOf(
+            "نسخ التعديلات إلى الحافظة ($count كلمة)",
+            "مشاركة ملف التعديلات (JSON)",
+            "استيراد تعديلات (لصق JSON)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("حفظ ونقل التعديلات ($count)")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val json = MushafRepository.exportOverridesJson()
+                        val cb = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cb.setPrimaryClip(android.content.ClipData.newPlainText("mushaf_overrides", json))
+                        android.widget.Toast.makeText(this, "تم نسخ $count تعديل إلى الحافظة", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> {
+                        val json = MushafRepository.exportOverridesJson()
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, "mushaf_overrides.json")
+                            putExtra(android.content.Intent.EXTRA_TEXT, json)
+                        }
+                        startActivity(android.content.Intent.createChooser(intent, "مشاركة التعديلات"))
+                    }
+                    2 -> {
+                        val input = EditText(this).apply {
+                            hint = "الصق نص JSON هنا"
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("استيراد تعديلات")
+                            .setView(input)
+                            .setPositiveButton("استيراد") { _, _ ->
+                                try {
+                                    val n = MushafRepository.importOverridesJson(this, input.text.toString())
+                                    adapter.notifyDataSetChanged()
+                                    android.widget.Toast.makeText(this, "تم استيراد $n تعديل بنجاح", android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    android.widget.Toast.makeText(this, "صيغة JSON غير صالحة", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .setNegativeButton("إلغاء", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun saveState() {

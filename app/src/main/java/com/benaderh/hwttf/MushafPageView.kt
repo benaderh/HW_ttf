@@ -16,6 +16,8 @@ data class WordHit(
     val wordIdx: Int,
     val word: String,
     val wSpec: String?,
+    val dx: IntArray?,
+    val dy: IntArray?,
     val rect: RectF,
     val isFirstWord: Boolean
 )
@@ -129,11 +131,14 @@ class MushafPageView @JvmOverloads constructor(
             // Split into space-separated words so justify distributes space strictly between words
             val rawWords = norm.text.split(' ')
             val rawSpecs = if (norm.spec != null) splitSpecBySpaces(norm.text, norm.spec) else null
+            val overridesForLine = Array(rawWords.size) { wi ->
+                MushafRepository.getWordOverride(riwaya, page, idx, wi)
+            }
             val words = Array(rawWords.size) { wi ->
-                MushafRepository.getWordOverride(riwaya, page, idx, wi)?.text ?: rawWords[wi]
+                overridesForLine[wi]?.text ?: rawWords[wi]
             }
             val wordSpecs = Array(rawWords.size) { wi ->
-                MushafRepository.getWordOverride(riwaya, page, idx, wi)?.spec ?: rawSpecs?.getOrNull(wi)
+                overridesForLine[wi]?.spec ?: rawSpecs?.getOrNull(wi)
             }
 
             val hasAnySpec = wordSpecs.any { it != null }
@@ -173,6 +178,7 @@ class MushafPageView @JvmOverloads constructor(
             for (wi in words.indices) {
                 val word = words[wi]
                 val wSpec = wordSpecs[wi]
+                val ov = overridesForLine[wi]
                 val ww = wordWidths[wi] * scale
                 val wordLeft = cursorRight - ww
 
@@ -183,12 +189,14 @@ class MushafPageView @JvmOverloads constructor(
                             wordIdx = wi,
                             word = word,
                             wSpec = wSpec,
+                            dx = ov?.dx,
+                            dy = ov?.dy,
                             rect = RectF(wordLeft, yBase - lineStep * 0.72f, cursorRight, yBase + lineStep * 0.35f),
                             isFirstWord = (wi == 0)
                         )
                     )
                     if (tajweed && wSpec != null) {
-                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, wSpec, lineFontPx, cursorRight, yBase, wi == 0)
+                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, wSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy)
                     } else {
                         paint.typeface = fonts.base
                         paint.textSize = lineFontPx
@@ -260,16 +268,43 @@ class MushafPageView @JvmOverloads constructor(
             fontPx: Float,
             wordRight: Float,
             yBase: Float,
-            isFirstWord: Boolean
+            isFirstWord: Boolean,
+            dxArr: IntArray? = null,
+            dyArr: IntArray? = null
         ) {
-            drawWordLayer(canvas, paint, fonts.nd, riwaya, darkMode, word, wSpec, "nd", fontPx, wordRight, yBase, isFirstWord)
-            drawWordLayer(canvas, paint, fonts.doFont, riwaya, darkMode, word, wSpec, "do", fontPx, wordRight, yBase, isFirstWord)
+            drawWordLayer(canvas, paint, fonts.nd, riwaya, darkMode, word, wSpec, "nd", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
+            drawWordLayer(canvas, paint, fonts.doFont, riwaya, darkMode, word, wSpec, "do", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
             if (hasAnyDagChar(word)) {
-                drawWordLayer(canvas, paint, fonts.dag, riwaya, darkMode, word, wSpec, "dag", fontPx, wordRight, yBase, isFirstWord)
+                drawWordLayer(canvas, paint, fonts.dag, riwaya, darkMode, word, wSpec, "dag", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
             }
             if (hasAnyWaqfChar(word)) {
-                drawWordLayer(canvas, paint, fonts.waqf, riwaya, darkMode, word, wSpec, "waqf", fontPx, wordRight, yBase, isFirstWord)
+                drawWordLayer(canvas, paint, fonts.waqf, riwaya, darkMode, word, wSpec, "waqf", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
             }
+        }
+
+        private fun clusterOffset(c: MushafTajweed.ClusterSpan, mode: String, dxArr: IntArray?, dyArr: IntArray?, fontPx: Float): Pair<Float, Float> {
+            var sx = 0
+            var sy = 0
+            if (mode == "nd") {
+                sx = dxArr?.getOrNull(c.start) ?: 0
+                sy = dyArr?.getOrNull(c.start) ?: 0
+            } else {
+                for (k in (c.start + 1) until c.end) {
+                    val kx = dxArr?.getOrNull(k) ?: 0
+                    val ky = dyArr?.getOrNull(k) ?: 0
+                    if (kx != 0 || ky != 0) {
+                        sx = kx
+                        sy = ky
+                        break
+                    }
+                }
+                if (sx == 0 && sy == 0) {
+                    sx = dxArr?.getOrNull(c.start) ?: 0
+                    sy = dyArr?.getOrNull(c.start) ?: 0
+                }
+            }
+            val step = fontPx * 0.045f
+            return Pair(sx * step, sy * step)
         }
 
         private fun drawWordLayer(
@@ -284,7 +319,9 @@ class MushafPageView @JvmOverloads constructor(
             fontPx: Float,
             wordRight: Float,
             yBase: Float,
-            isFirstWord: Boolean
+            isFirstWord: Boolean,
+            dxArr: IntArray?,
+            dyArr: IntArray?
         ) {
             paint.typeface = typeface
             paint.textSize = fontPx
@@ -296,43 +333,85 @@ class MushafPageView @JvmOverloads constructor(
             val totalAdv = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, word.length)
             val wordLeft = wordRight - totalAdv
 
-            // Group consecutive clusters with identical color & dagLeft
-            var runStart = clusters[0].start
-            var runEnd = clusters[0].end
-            var runCode = clusters[0].code
-            var runDagLeft = clusters[0].dagLeft
-
-            fun flushRun() {
-                paint.color = MushafTajweed.colorFor(runCode, darkMode)
-                val dx = if (runDagLeft) -fontPx * 0.15f else 0f
-                if (runStart == 0 && runEnd == word.length) {
-                    canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase, true, paint)
-                    return
-                }
-                val advStart = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runStart)
-                val advEnd = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runEnd)
-                val clipRight = if (runStart == 0) wordRight + fontPx * 2f else wordLeft + (totalAdv - advStart) + dx
-                val clipLeft = if (runEnd == word.length) wordLeft - fontPx * 2f else wordLeft + (totalAdv - advEnd) + dx
-                if (clipRight <= clipLeft) return
-                canvas.save()
-                canvas.clipRect(clipLeft, yBase - fontPx * 1.6f, clipRight, yBase + fontPx * 1.1f)
-                canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase, true, paint)
-                canvas.restore()
+            val advAt = FloatArray(clusters.size + 1)
+            for (i in clusters.indices) {
+                advAt[i] = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, clusters[i].start)
             }
+            advAt[clusters.size] = totalAdv
 
-            for (i in 1 until clusters.size) {
+            val hasCustomOffset = (dxArr != null && dxArr.any { it != 0 }) || (dyArr != null && dyArr.any { it != 0 })
+
+            // If no custom per-char offsets and no stacked ligatures, fast run grouping;
+            // otherwise render per-cluster so stacked ligatures (يـج) and (dx,dy) work per character!
+            var i = 0
+            while (i < clusters.size) {
                 val c = clusters[i]
-                if (c.code == runCode && c.dagLeft == runDagLeft) {
-                    runEnd = c.end
-                } else {
-                    flushRun()
-                    runStart = c.start
-                    runEnd = c.end
-                    runCode = c.code
-                    runDagLeft = c.dagLeft
+                val aStart = advAt[i]
+                val aEnd = advAt[i + 1]
+                val (offX, offY) = clusterOffset(c, mode, dxArr, dyArr, fontPx)
+                val dagX = if (c.dagLeft) -fontPx * 0.15f else 0f
+                val dx = dagX + offX
+                val dy = offY
+
+                // Detect stacked ligature: two consecutive clusters sharing same advance [aStart == aEnd]
+                if (aEnd == aStart && i + 1 < clusters.size && advAt[i + 2] > aStart) {
+                    val ligEnd = advAt[i + 2]
+                    val clipR = if (i == 0) wordRight + fontPx * 2f else wordLeft + (totalAdv - aStart)
+                    val clipL = wordLeft + (totalAdv - ligEnd)
+                    val ySplit = yBase - fontPx * 0.25f
+
+                    // Upper glyph (e.g. ي in يَجۡعَلُونَ)
+                    paint.color = MushafTajweed.colorFor(c.code, darkMode)
+                    canvas.save()
+                    canvas.clipRect(clipL + dx, yBase - fontPx * 1.6f + dy, clipR + dx, ySplit + dy)
+                    canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase + dy, true, paint)
+                    canvas.restore()
+
+                    // Lower glyph (e.g. ج in يَجۡعَلُونَ)
+                    val c2 = clusters[i + 1]
+                    val (offX2, offY2) = clusterOffset(c2, mode, dxArr, dyArr, fontPx)
+                    val dagX2 = if (c2.dagLeft) -fontPx * 0.15f else 0f
+                    val dx2 = dagX2 + offX2
+                    val dy2 = offY2
+                    paint.color = MushafTajweed.colorFor(c2.code, darkMode)
+                    canvas.save()
+                    canvas.clipRect(clipL + dx2, ySplit + dy2, clipR + dx2, yBase + fontPx * 1.1f + dy2)
+                    canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx2, yBase + dy2, true, paint)
+                    canvas.restore()
+
+                    i += 2
+                    continue
                 }
+
+                // Normal cluster: group consecutive clusters if same color, dagLeft, no stacked ligature, and same offset
+                var j = i + 1
+                if (!hasCustomOffset) {
+                    while (j < clusters.size) {
+                        val cj = clusters[j]
+                        if (cj.code == c.code && cj.dagLeft == c.dagLeft && advAt[j + 1] > advAt[j]) {
+                            j++
+                        } else {
+                            break
+                        }
+                    }
+                }
+
+                val runEndAdv = advAt[j]
+                paint.color = MushafTajweed.colorFor(c.code, darkMode)
+                if (i == 0 && j == clusters.size) {
+                    canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase + dy, true, paint)
+                } else {
+                    val clipRight = if (i == 0) wordRight + fontPx * 2f else wordLeft + (totalAdv - aStart) + dx
+                    val clipLeft = if (j == clusters.size) wordLeft - fontPx * 2f else wordLeft + (totalAdv - runEndAdv) + dx
+                    if (clipRight > clipLeft) {
+                        canvas.save()
+                        canvas.clipRect(clipLeft, yBase - fontPx * 1.6f + dy, clipRight, yBase + fontPx * 1.1f + dy)
+                        canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase + dy, true, paint)
+                        canvas.restore()
+                    }
+                }
+                i = j
             }
-            flushRun()
         }
 
         private fun hasAnyDagChar(s: String): Boolean {

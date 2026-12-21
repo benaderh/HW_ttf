@@ -24,6 +24,8 @@ class WordPreviewView(context: Context) : View(context) {
     var tajweed: Boolean = true
     var word: String = ""
     var wSpec: String? = null
+    var dxArr: IntArray? = null
+    var dyArr: IntArray? = null
     var isFirstWord: Boolean = false
     var zoomFactor: Float = 1.0f
 
@@ -54,7 +56,7 @@ class WordPreviewView(context: Context) : View(context) {
         if (tajweed && wSpec != null) {
             MushafPageView.drawColoredWord(
                 canvas, paint, fonts, riwaya, darkMode,
-                word, wSpec, fontPx, wordRight, yBase, isFirstWord
+                word, wSpec, fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr
             )
         } else {
             paint.typeface = fonts.base
@@ -84,18 +86,27 @@ object WordEditorDialog {
     )
 
     private val DIACRITIC_PALETTE = listOf(
-        "\u0670" to "ألف خنجرية",
-        "\u0653" to "مدة",
-        "\u0651" to "شدة",
         "\u064E" to "فتحة",
         "\u0650" to "كسرة",
         "\u064F" to "ضمة",
+        "\u064B" to "فتحتان",
+        "\u064D" to "كسرتان",
+        "\u064C" to "ضمتان",
+        "\u0651" to "شدة",
         "\u06E1" to "سكون",
-        "\u06E2" to "إقلاب",
+        "\u0670" to "ألف خنجرية",
+        "\u0653" to "مدة",
         "\u08F6" to "مدة عالية",
         "\u065A" to "شدة+مد",
+        "\u06E2" to "إقلاب",
+        "\u0654" to "همزة فوق",
+        "\u0655" to "همزة تحت",
         "\u06D6" to "صلى",
-        "\u06D7" to "قلى"
+        "\u06D7" to "قلى",
+        "\u06D8" to "م وقف",
+        "\u06D9" to "لا وقف",
+        "\u06DA" to "ج وقف",
+        "\u06DB" to "تعانق"
     )
 
     fun show(
@@ -111,6 +122,8 @@ object WordEditorDialog {
         val baseLen = curWord.length
         val rawSpec = hit.wSpec ?: ".".repeat(baseLen)
         var curSpec = if (rawSpec.length >= baseLen) rawSpec.substring(0, baseLen) else rawSpec.padEnd(baseLen, '.')
+        var curDx = hit.dx?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
+        var curDy = hit.dy?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
         var selectedIdx = 0
 
         val density = context.resources.displayMetrics.density
@@ -190,9 +203,34 @@ object WordEditorDialog {
         root.addView(colorRow1)
         root.addView(colorRow2)
 
-        // 4. Diacritic / Character Tools
+        // 4. Move Selected Character / Mark (4 Directions)
+        val moveTitle = TextView(context).apply {
+            text = "تحريك الحرف / التشكيل / النقطة المحددة (dx=0, dy=0):"
+            textSize = 12f
+            setTextColor(if (darkMode) Color.LTGRAY else Color.DKGRAY)
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        root.addView(moveTitle)
+
+        val moveRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val btnRight = Button(context).apply { text = "يمين ▶"; textSize = 11.5f }
+        val btnLeft = Button(context).apply { text = "◀ يسار"; textSize = 11.5f }
+        val btnUp = Button(context).apply { text = "▲ أعلى"; textSize = 11.5f }
+        val btnDown = Button(context).apply { text = "▼ أسفل"; textSize = 11.5f }
+        val btnZero = Button(context).apply { text = "↺ تصفير"; textSize = 11.5f }
+        for (b in listOf(btnRight, btnUp, btnDown, btnLeft, btnZero)) {
+            moveRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            })
+        }
+        root.addView(moveRow)
+
+        // 5. Diacritic / Character Tools
         val toolsTitle = TextView(context).apply {
-            text = "إدراج علامة بعد الحرف المحدد / حذف:"
+            text = "إدراج تشكيل / نقاط / علامة بعد المحدد أو حذف:"
             textSize = 12f
             setTextColor(if (darkMode) Color.LTGRAY else Color.DKGRAY)
             setPadding(0, dp(8), 0, dp(4))
@@ -214,8 +252,14 @@ object WordEditorDialog {
             else if (selectedIdx >= curWord.length) selectedIdx = curWord.length - 1
             else if (selectedIdx < 0) selectedIdx = 0
 
+            val dxVal = curDx.getOrElse(selectedIdx) { 0 }
+            val dyVal = curDy.getOrElse(selectedIdx) { 0 }
+            moveTitle.text = "تحريك الحرف / التشكيل / العلامة المحددة (dx=$dxVal, dy=$dyVal):"
+
             preview.word = curWord
             preview.wSpec = curSpec
+            preview.dxArr = curDx
+            preview.dyArr = curDy
             preview.invalidate()
 
             charStrip.removeAllViews()
@@ -225,9 +269,11 @@ object WordEditorDialog {
                 val cColor = MushafTajweed.colorFor(code, darkMode)
                 val isSel = (i == selectedIdx)
                 val label = formatCharLabel(ch)
+                val hasOffset = (curDx.getOrElse(i) { 0 } != 0 || curDy.getOrElse(i) { 0 } != 0)
+                val offsetDot = if (hasOffset) "*" else ""
 
                 val chip = Button(context).apply {
-                    text = "$label\n[$code]"
+                    text = "$label$offsetDot\n[$code]"
                     textSize = 12f
                     minWidth = dp(46)
                     minimumWidth = dp(46)
@@ -275,6 +321,26 @@ object WordEditorDialog {
             if (idx < 5) colorRow1.addView(btn, lp) else colorRow2.addView(btn, lp)
         }
 
+        btnRight.setOnClickListener {
+            if (selectedIdx in curDx.indices) { curDx[selectedIdx] += 1; refreshUI() }
+        }
+        btnLeft.setOnClickListener {
+            if (selectedIdx in curDx.indices) { curDx[selectedIdx] -= 1; refreshUI() }
+        }
+        btnUp.setOnClickListener {
+            if (selectedIdx in curDy.indices) { curDy[selectedIdx] -= 1; refreshUI() }
+        }
+        btnDown.setOnClickListener {
+            if (selectedIdx in curDy.indices) { curDy[selectedIdx] += 1; refreshUI() }
+        }
+        btnZero.setOnClickListener {
+            if (selectedIdx in curDx.indices) {
+                curDx[selectedIdx] = 0
+                curDy[selectedIdx] = 0
+                refreshUI()
+            }
+        }
+
         // Delete button
         val btnDel = Button(context).apply {
             text = "حذف المحدد"
@@ -288,6 +354,12 @@ object WordEditorDialog {
                 if (curWord.length > 1 && selectedIdx in curWord.indices) {
                     curWord = curWord.removeRange(selectedIdx, selectedIdx + 1)
                     curSpec = curSpec.removeRange(selectedIdx, selectedIdx + 1)
+                    curDx = IntArray(curWord.length) { idx ->
+                        if (idx < selectedIdx) curDx[idx] else curDx[idx + 1]
+                    }
+                    curDy = IntArray(curWord.length) { idx ->
+                        if (idx < selectedIdx) curDy[idx] else curDy[idx + 1]
+                    }
                     refreshUI()
                 }
             }
@@ -306,6 +378,22 @@ object WordEditorDialog {
                     curWord = curWord.substring(0, insPos) + mark + curWord.substring(insPos)
                     val inherited = curSpec.getOrElse(selectedIdx) { '.' }
                     curSpec = curSpec.substring(0, insPos) + inherited + curSpec.substring(insPos)
+                    val oldDx = curDx
+                    val oldDy = curDy
+                    curDx = IntArray(curWord.length) { idx ->
+                        when {
+                            idx < insPos -> oldDx[idx]
+                            idx == insPos -> 0
+                            else -> oldDx[idx - 1]
+                        }
+                    }
+                    curDy = IntArray(curWord.length) { idx ->
+                        when {
+                            idx < insPos -> oldDy[idx]
+                            idx == insPos -> 0
+                            else -> oldDy[idx - 1]
+                        }
+                    }
                     selectedIdx = insPos
                     refreshUI()
                 }
@@ -336,6 +424,8 @@ object WordEditorDialog {
                     if (txt.isNotEmpty()) {
                         curWord = txt
                         curSpec = if (curSpec.length >= txt.length) curSpec.substring(0, txt.length) else curSpec.padEnd(txt.length, '.')
+                        curDx = IntArray(txt.length) { idx -> if (idx < curDx.size) curDx[idx] else 0 }
+                        curDy = IntArray(txt.length) { idx -> if (idx < curDy.size) curDy[idx] else 0 }
                         refreshUI()
                     }
                 }
@@ -362,6 +452,8 @@ object WordEditorDialog {
                     origWordCore = hit.word,
                     newText = curWord,
                     newSpec = curSpec,
+                    newDx = curDx,
+                    newDy = curDy,
                     applyForward = true
                 )
                 Toast.makeText(context, "تم الحفظ وتطبيق التعديل على $count كلمة (ص $page ← 604)", Toast.LENGTH_LONG).show()
@@ -377,6 +469,8 @@ object WordEditorDialog {
                     origWordCore = hit.word,
                     newText = curWord,
                     newSpec = curSpec,
+                    newDx = curDx,
+                    newDy = curDy,
                     applyForward = false
                 )
                 Toast.makeText(context, "تم حفظ التعديل لهذه الكلمة فقط", Toast.LENGTH_SHORT).show()

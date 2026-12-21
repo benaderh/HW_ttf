@@ -96,7 +96,12 @@ object MushafRepository {
         return map
     }
 
-    data class WordOverride(val text: String, val spec: String)
+    data class WordOverride(
+        val text: String,
+        val spec: String,
+        val dx: IntArray? = null,
+        val dy: IntArray? = null
+    )
 
     private const val OVERRIDES_FILE = "mushaf_overrides.json"
     private val overrides = HashMap<String, WordOverride>()
@@ -106,6 +111,20 @@ object MushafRepository {
 
     fun getWordOverride(riwaya: String, page: Int, lineIdx: Int, wordIdx: Int): WordOverride? =
         overrides[overrideKey(riwaya, page, lineIdx, wordIdx)]
+
+    fun getOverrideCount(): Int = overrides.size
+
+    private fun jsonArrayToIntArray(arr: org.json.JSONArray?): IntArray? {
+        if (arr == null) return null
+        return IntArray(arr.length()) { arr.getInt(it) }
+    }
+
+    private fun intArrayToJsonArray(arr: IntArray?): org.json.JSONArray? {
+        if (arr == null || arr.all { it == 0 }) return null
+        val ja = org.json.JSONArray()
+        for (v in arr) ja.put(v)
+        return ja
+    }
 
     private fun loadOverrides(context: Context) {
         overrides.clear()
@@ -117,21 +136,51 @@ object MushafRepository {
             while (keys.hasNext()) {
                 val k = keys.next()
                 val obj = root.getJSONObject(k)
-                overrides[k] = WordOverride(obj.getString("t"), obj.getString("s"))
+                overrides[k] = WordOverride(
+                    text = obj.getString("t"),
+                    spec = obj.getString("s"),
+                    dx = jsonArrayToIntArray(obj.optJSONArray("dx")),
+                    dy = jsonArrayToIntArray(obj.optJSONArray("dy"))
+                )
             }
         } catch (_: Exception) {
         }
     }
 
-    private fun persistOverrides(context: Context) {
+    fun exportOverridesJson(): String {
         val root = JSONObject()
         for ((k, v) in overrides) {
             val obj = JSONObject()
             obj.put("t", v.text)
             obj.put("s", v.spec)
+            intArrayToJsonArray(v.dx)?.let { obj.put("dx", it) }
+            intArrayToJsonArray(v.dy)?.let { obj.put("dy", it) }
             root.put(k, obj)
         }
-        java.io.File(context.filesDir, OVERRIDES_FILE).writeText(root.toString(), Charsets.UTF_8)
+        return root.toString()
+    }
+
+    fun importOverridesJson(context: Context, jsonStr: String): Int {
+        val root = JSONObject(jsonStr)
+        val keys = root.keys()
+        var imported = 0
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val obj = root.getJSONObject(k)
+            overrides[k] = WordOverride(
+                text = obj.getString("t"),
+                spec = obj.getString("s"),
+                dx = jsonArrayToIntArray(obj.optJSONArray("dx")),
+                dy = jsonArrayToIntArray(obj.optJSONArray("dy"))
+            )
+            imported++
+        }
+        persistOverrides(context)
+        return imported
+    }
+
+    private fun persistOverrides(context: Context) {
+        java.io.File(context.filesDir, OVERRIDES_FILE).writeText(exportOverridesJson(), Charsets.UTF_8)
     }
 
     fun stripWaqfMarks(s: String): String {
@@ -153,10 +202,14 @@ object MushafRepository {
         origWordCore: String,
         newText: String,
         newSpec: String,
+        newDx: IntArray?,
+        newDy: IntArray?,
         applyForward: Boolean
     ): Int {
         val origKey = overrideKey(riwaya, fromPage, fromLineIdx, fromWordIdx)
-        overrides[origKey] = WordOverride(newText, newSpec)
+        val cleanDx = if (newDx != null && newDx.any { it != 0 }) newDx.copyOf() else null
+        val cleanDy = if (newDy != null && newDy.any { it != 0 }) newDy.copyOf() else null
+        overrides[origKey] = WordOverride(newText, newSpec, cleanDx, cleanDy)
         var count = 1
 
         if (applyForward) {
@@ -181,7 +234,10 @@ object MushafRepository {
                         if (curCore == targetCore) {
                             val trailing = curWord.substring(curCore.length)
                             val trailingSpec = ".".repeat(trailing.length)
-                            overrides[k] = WordOverride(newCore + trailing, newCoreSpec + trailingSpec)
+                            val fullLen = newCore.length + trailing.length
+                            val fwdDx = cleanDx?.let { IntArray(fullLen) { idx -> if (idx < it.size) it[idx] else 0 } }
+                            val fwdDy = cleanDy?.let { IntArray(fullLen) { idx -> if (idx < it.size) it[idx] else 0 } }
+                            overrides[k] = WordOverride(newCore + trailing, newCoreSpec + trailingSpec, fwdDx, fwdDy)
                             count++
                         }
                     }
