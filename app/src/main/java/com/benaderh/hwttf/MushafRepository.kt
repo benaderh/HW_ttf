@@ -26,12 +26,27 @@ data class FontBundle(
     val waqf: Typeface
 )
 
+data class ShapedGlyph(
+    val layer: Int,
+    val gid: Int,
+    val cluster: Int,
+    val gx: Int,
+    val gy: Int
+)
+
+data class ShapedWord(
+    val totalAdv: Int,
+    val glyphs: Array<ShapedGlyph>
+)
+
 object MushafRepository {
     private var hafsPages: Map<Int, List<MushafLine>>? = null
     private var warshPages: Map<Int, List<MushafLine>>? = null
     private var suraList: List<SuraEntry>? = null
     private var hafsFonts: FontBundle? = null
     private var warshFonts: FontBundle? = null
+    private var hafsShaped: HashMap<String, ShapedWord>? = null
+    private var warshShaped: HashMap<String, ShapedWord>? = null
 
     fun init(context: Context) {
         if (hafsPages != null) return
@@ -69,7 +84,39 @@ object MushafRepository {
             )
         }
         suraList = list
+        TtfGlyphCache.init(am)
+        hafsShaped = loadShapedBin(am.open("shaped_hafs.bin"))
+        warshShaped = loadShapedBin(am.open("shaped_warsh.bin"))
         loadOverrides(context)
+    }
+
+    private fun loadShapedBin(stream: java.io.InputStream): HashMap<String, ShapedWord> {
+        val bytes = stream.use { it.readBytes() }
+        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val wordCount = bb.int
+        val map = HashMap<String, ShapedWord>(wordCount)
+        for (w in 0 until wordCount) {
+            val wLen = bb.short.toInt() and 0xFFFF
+            val totalAdv = bb.int
+            val gCount = bb.short.toInt() and 0xFFFF
+            val strBytes = ByteArray(wLen)
+            bb.get(strBytes)
+            val word = String(strBytes, Charsets.UTF_8)
+            val glyphs = Array(gCount) {
+                val layer = bb.get().toInt() and 0xFF
+                val gid = bb.short.toInt() and 0xFFFF
+                val cluster = bb.short.toInt() and 0xFFFF
+                val gx = bb.short.toInt()
+                val gy = bb.short.toInt()
+                ShapedGlyph(layer, gid, cluster, gx, gy)
+            }
+            map[word] = ShapedWord(totalAdv, glyphs)
+        }
+        return map
+    }
+
+    fun getShapedWord(riwaya: String, word: String): ShapedWord? {
+        return (if (riwaya == "hafs") hafsShaped else warshShaped)?.get(word)
     }
 
     private fun parseRiwayaPages(obj: JSONObject): Map<Int, List<MushafLine>> {

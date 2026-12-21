@@ -132,6 +132,77 @@ object MushafTajweed {
         return code
     }
 
+    fun isCombiningMark(ch: Char): Boolean = isCombining(ch)
+
+    fun colorCodeForGlyph(
+        word: String,
+        spec: String?,
+        layer: Int,
+        charIdx: Int,
+        riwaya: String,
+        isFirstWordInLine: Boolean
+    ): Char {
+        if (charIdx < 0 || charIdx >= word.length) return '.'
+        val raw = if (spec != null && charIdx < spec.length) spec[charIdx] else '.'
+        if (raw == '0') return '.'
+
+        if (layer == 0) {
+            var code = getEffectiveCode(word, spec, charIdx, "nd")
+            if (riwaya == "warsh" && word[charIdx] == 'ل' && code == '.') {
+                val prevCtx = word.substring(maxOf(0, charIdx - 4), charIdx)
+                val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
+                if (prevCtx.contains('ص') && nextCtx.contains("وٰ")) code = 't'
+            }
+            if (code == '.' && isAllahMiddleLamTafkhim(word, charIdx)) code = 't'
+            if (riwaya == "warsh" && word[charIdx] == '\u06D2' && code == '.') {
+                val prevCtx = word.substring(maxOf(0, charIdx - 3), charIdx)
+                val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
+                if (prevCtx.contains('ش') && nextCtx.contains('ء')) code = '3'
+            }
+            if (riwaya == "warsh" && word[charIdx] == 'ا' && code == 's') {
+                val nextEnd = minOf(word.length, charIdx + 4)
+                if ((charIdx == 0 || isFirstWordInLine) && word.substring(charIdx, nextEnd).contains('\u06DF')) code = '.'
+            }
+            if (riwaya == "warsh" && word[charIdx] == 'و' && code == '3') {
+                if (spec != null && charIdx + 1 < spec.length && spec[charIdx + 1] == 's') code = '.'
+            }
+            return code
+        }
+
+        // For mark layers (1=do, 2=dag, 3=waqf):
+        var baseIdx = charIdx
+        while (baseIdx > 0 && isCombining(word[baseIdx])) baseIdx--
+
+        if (layer == 3) {
+            return if (raw != '.') raw else '.'
+        }
+        if (layer == 2) {
+            val ch = word[charIdx]
+            if (ch == '\u06E2' || ch == '\u065C') {
+                return if (raw != '.') raw else 'b'
+            }
+            var mCode = getEffectiveCode(word, spec, charIdx, "dag")
+            if (ch == '\u08F6' && mCode == '.') {
+                mCode = getEffectiveCode(word, spec, baseIdx, "dag")
+                if (mCode == '.') mCode = '6'
+            }
+            return mCode
+        }
+        // layer == 1 (do)
+        if (raw != '.') return getEffectiveCode(word, spec, charIdx, "do")
+        return colorCodeForGlyph(word, spec, 0, baseIdx, riwaya, isFirstWordInLine)
+    }
+
+    fun isDagLeftMark(word: String, charIdx: Int): Boolean {
+        var baseIdx = charIdx
+        while (baseIdx > 0 && isCombining(word[baseIdx])) baseIdx--
+        if (word[baseIdx] != 'ك') return false
+        var end = baseIdx + 1
+        while (end < word.length && isCombining(word[end])) end++
+        val cluster = word.substring(baseIdx, end)
+        return cluster.contains('\u06EA') && cluster.contains('\u0670')
+    }
+
     fun computeWordClusters(word: String, spec: String?, mode: String, riwaya: String, isFirstWordInLine: Boolean): List<ClusterSpan> {
         val clusters = ArrayList<ClusterSpan>(word.length)
         val n = word.length

@@ -142,18 +142,16 @@ class MushafPageView @JvmOverloads constructor(
             }
 
             val hasAnySpec = wordSpecs.any { it != null }
-            val measureTypeface = if (tajweed && hasAnySpec) fonts.nd else fonts.base
-            paint.typeface = measureTypeface
-            paint.textSize = baseFontPx
-
             val wordWidths = FloatArray(words.size)
             var wordsSumW = 0f
             for (wi in words.indices) {
-                val ww = if (words[wi].isEmpty()) 0f else paint.measureText(words[wi])
+                val ww = measureWordWidth(paint, fonts, riwaya, tajweed && hasAnySpec, words[wi], baseFontPx)
                 wordWidths[wi] = ww
                 wordsSumW += ww
             }
 
+            paint.typeface = if (tajweed && hasAnySpec) fonts.nd else fonts.base
+            paint.textSize = baseFontPx
             val naturalSpaceW = paint.measureText(" ")
             val spaceCount = maxOf(0, words.size - 1)
             val naturalTotalW = wordsSumW + spaceCount * naturalSpaceW
@@ -257,6 +255,25 @@ class MushafPageView @JvmOverloads constructor(
     }
 
     companion object {
+        fun measureWordWidth(
+            paint: Paint,
+            fonts: FontBundle,
+            riwaya: String,
+            useTajweed: Boolean,
+            word: String,
+            fontPx: Float
+        ): Float {
+            if (word.isEmpty()) return 0f
+            val shaped = MushafRepository.getShapedWord(riwaya, word)
+            if (shaped != null) {
+                val upem = TtfGlyphCache.getFont(riwaya, 0).unitsPerEm
+                return shaped.totalAdv * (fontPx / upem)
+            }
+            paint.typeface = if (useTajweed) fonts.nd else fonts.base
+            paint.textSize = fontPx
+            return paint.measureText(word)
+        }
+
         fun drawColoredWord(
             canvas: Canvas,
             paint: Paint,
@@ -272,6 +289,40 @@ class MushafPageView @JvmOverloads constructor(
             dxArr: IntArray? = null,
             dyArr: IntArray? = null
         ) {
+            val shaped = MushafRepository.getShapedWord(riwaya, word)
+            if (shaped != null) {
+                val font0 = TtfGlyphCache.getFont(riwaya, 0)
+                val upem = font0.unitsPerEm
+                val scale = fontPx / upem
+                val wordLeft = wordRight - shaped.totalAdv * scale
+                val stepPx = fontPx * 0.045f
+
+                paint.style = Paint.Style.FILL_AND_STROKE
+                paint.strokeWidth = upem * 0.012f
+
+                for (g in shaped.glyphs) {
+                    val path = TtfGlyphCache.getFont(riwaya, g.layer).getPath(g.gid) ?: continue
+                    val charIdx = g.cluster
+                    val code = MushafTajweed.colorCodeForGlyph(word, wSpec, g.layer, charIdx, riwaya, isFirstWord)
+                    paint.color = MushafTajweed.colorFor(code, darkMode)
+
+                    val dagLeftShift = if (g.layer == 2 && MushafTajweed.isDagLeftMark(word, charIdx)) -fontPx * 0.15f else 0f
+                    val ox = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx + dagLeftShift
+                    val oy = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
+
+                    val xPos = wordLeft + g.gx * scale + ox
+                    val yPos = yBase - g.gy * scale + oy
+
+                    canvas.save()
+                    canvas.translate(xPos, yPos)
+                    canvas.scale(scale, scale)
+                    canvas.drawPath(path, paint)
+                    canvas.restore()
+                }
+                return
+            }
+
+            // Fallback for newly-typed custom words not in pre-shaped dictionary
             drawWordLayer(canvas, paint, fonts.nd, riwaya, darkMode, word, wSpec, "nd", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
             drawWordLayer(canvas, paint, fonts.doFont, riwaya, darkMode, word, wSpec, "do", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
             if (hasAnyDagChar(word)) {

@@ -41,15 +41,12 @@ class WordPreviewView(context: Context) : View(context) {
 
         val fonts = MushafRepository.getFonts(riwaya)
         var fontPx = minOf(w * 0.22f, h * 0.44f) * zoomFactor
-        paint.typeface = if (tajweed && wSpec != null) fonts.nd else fonts.base
-        paint.textSize = fontPx
-        val naturalW = paint.measureText(word)
+        val naturalW = MushafPageView.measureWordWidth(paint, fonts, riwaya, tajweed && wSpec != null, word, fontPx)
         val maxW = w * 0.88f
         if (naturalW > maxW && naturalW > 0f) {
             fontPx *= (maxW / naturalW)
-            paint.textSize = fontPx
         }
-        val measuredW = paint.measureText(word)
+        val measuredW = MushafPageView.measureWordWidth(paint, fonts, riwaya, tajweed && wSpec != null, word, fontPx)
         val wordRight = (w + measuredW) / 2f
         val yBase = h * 0.62f
 
@@ -309,7 +306,8 @@ object WordEditorDialog {
                 setOnClickListener {
                     if (selectedIdx in curSpec.indices) {
                         val arr = curSpec.toCharArray()
-                        arr[selectedIdx] = opt.code
+                        val ch = curWord[selectedIdx]
+                        arr[selectedIdx] = if (opt.code == '.' && MushafTajweed.isCombiningMark(ch)) '0' else opt.code
                         curSpec = String(arr)
                         refreshUI()
                     }
