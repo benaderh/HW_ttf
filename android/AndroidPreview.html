@@ -238,6 +238,11 @@
       opt0.textContent = "— اختر السورة —";
       suraSelect.appendChild(opt0);
 
+      const optTest = document.createElement("option");
+      optTest.value = "0";
+      optTest.textContent = "0. صفحة الاختبار والقياس (ص 0)";
+      suraSelect.appendChild(optTest);
+
       (window.MUSHAF_DATA?.suras || []).forEach(s => {
         const opt = document.createElement("option");
         opt.value = s.page;

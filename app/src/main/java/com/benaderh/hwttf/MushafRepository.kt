@@ -57,7 +57,8 @@ object MushafRepository {
         warshPages = parseRiwayaPages(root.getJSONObject("warsh"))
 
         val surasArr = root.getJSONArray("suras")
-        val list = ArrayList<SuraEntry>(surasArr.length())
+        val list = ArrayList<SuraEntry>(surasArr.length() + 1)
+        list.add(SuraEntry(sura = 0, page = 0, name = "صفحة الاختبار والقياس"))
         for (i in 0 until surasArr.length()) {
             val obj = surasArr.getJSONObject(i)
             list.add(
@@ -96,7 +97,36 @@ object MushafRepository {
     }
 
     fun getPageLines(riwaya: String, page: Int): List<MushafLine> {
+        if (page == 0) return getCalibrationLines(riwaya)
         return (if (riwaya == "hafs") hafsPages else warshPages)?.get(page) ?: emptyList()
+    }
+
+    private fun getCalibrationLines(riwaya: String): List<MushafLine> {
+        return if (riwaya == "hafs") {
+            listOf(
+                MushafLine(1, "s", "صفحة الاختبار والقياس", 2, null),
+                MushafLine(2, "b", "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ", 2, "................lttt....2....lttt..3.."),
+                MushafLine(3, "a", "الٓمٓ ١ ذَٰلِكَ ٱلۡكِتَٰبُ لَا رَيۡبَۛ فِيهِۛ هُدٗى", null, ".6666.....2............2.......tt........3.......n."),
+                MushafLine(4, "a", "ٱلصَّلَوٰةَ وَبِٱلۡأٓخِرَةِ أُوْلَٰٓئِكَ عَلَىٰ", null, ".lttt..s2......s....tt......ss..55..........."),
+                MushafLine(5, "a", "سَوَآءٌ عَلَيۡهِمۡ إِلَّآ أَلَآ قَالُوٓاْ إِنَّا", null, "..55..............44....44....44ss...ggg."),
+                MushafLine(6, "a", "يَجۡعَلُونَ ظُلُمَٰتٞ وَرَعۡدٞ وَبَرۡقٞ صُمُّۢ", null, "..kk.......tt....2.n.ggtt...n.gg..tttn..gggb"),
+                MushafLine(7, "a", "مُحِيطُۢ بِٱلۡكَٰفِرِينَ ١٩ تَجۡعَلُواْ فَلَا نَزَّلۡنَا", null, "....t.b...s....2....3.....kk................"),
+                MushafLine(8, "a", "ذَهَبَ ٱللَّهُ مَرَضٞ فَزَادَهُمُ ٱللَّهُ", null, "..............ttti..............."),
+                MushafLine(9, "a", "كَصَيِّبٖ مِّنَ شَيۡءٖ ٱعۡبُدُواْ وَٱلۡحِجَارَةُۖ", null, ".....nnn.gg................................")
+            )
+        } else {
+            listOf(
+                MushafLine(1, "s", "صفحة الاختبار والقياس", 2, null),
+                MushafLine(2, "b", "بِسۡمِ اِ۬للَّهِ اِ۬لرَّحۡمَٰنِ اِ۬لرَّحِيمِ", 2, "....................lttt....2......lttt....."),
+                MushafLine(3, "a", "أَلَࣶمِّٓۖ ذَٰلِكَ اَ۬لۡكِتَٰبُ لَا رَيۡبَۖ فِيهِ هُدٗى", null, "..66.6666....2..............2.......tt33.............n."),
+                MushafLine(4, "a", "اَ۬لصَّلَوٰةَ وَبِالَاخِرَةِ أُوْلَٰٓئِكَ عَلَىٰ", null, "...lttt..s2...3tt.......ss..55..........."),
+                MushafLine(5, "a", "سَوَآءٌ عَلَيۡهِمُۥٓ إِلَّآ أَلَآ قَالُوٓاْ إِنَّا", null, "..55......44...44....44ss...44ss...ggg."),
+                MushafLine(6, "a", "يَجۡعَلُونَ ظُلُمَٰتٞ وَرَعۡدٞ وَبَرۡقٞۖ صُمُّۢ", null, "..kk.......tt....2.n.ggtt...n.gg..tttn..gggb"),
+                MushafLine(7, "a", "مُحِيطُۢ بِالۡكٰ۪فِرِينَۖ تَجۡعَلُواْ فَلَا نَزَّلۡنَا", null, "....t.b...s....2....3.....kk................"),
+                MushafLine(8, "a", "ذَهَبَ اَ۬للَّهُ مَرَضٞۖ فَزَادَهُمُ اُ۬للَّهُ", null, "................ttti..............."),
+                MushafLine(9, "a", "كَصَيِّبٖ مِّنَ شَےۡءٖ اُ۟عۡبُدُواْ وَالۡحِجَارَةُۖ", null, ".....nnn.gg.....3....s..................")
+            )
+        }
     }
 
     fun getSuras(): List<SuraEntry> = suraList ?: emptyList()

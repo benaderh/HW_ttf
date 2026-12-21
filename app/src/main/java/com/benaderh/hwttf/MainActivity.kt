@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
         riwaya = prefs.getString("riwaya", "warsh") ?: "warsh"
         tajweed = prefs.getBoolean("tajweed", true)
         darkMode = prefs.getBoolean("darkMode", false)
-        currentPage = prefs.getInt("page", 1).coerceIn(1, 604)
+        currentPage = prefs.getInt("page", 1).coerceIn(0, 604)
 
         viewPager = findViewById(R.id.viewPager)
         btnRiwaya = findViewById(R.id.btnRiwaya)
@@ -51,11 +51,11 @@ class MainActivity : AppCompatActivity() {
         adapter = MushafPagerAdapter()
         viewPager.adapter = adapter
         viewPager.offscreenPageLimit = 1
-        viewPager.setCurrentItem(currentPage - 1, false)
+        viewPager.setCurrentItem(currentPage, false)
 
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                currentPage = position + 1
+                currentPage = position
                 saveState()
                 updateButtons()
             }
@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         btnRiwaya.text = if (riwaya == "warsh") "ورش" else "حفص"
         btnTajweed.text = if (tajweed) "تجويد ملون" else "خط محايد"
         btnTheme.text = if (darkMode) "ليلي" else "نهاري"
-        btnPage.text = "ص $currentPage / 604"
+        btnPage.text = if (currentPage == 0) "صفحة الاختبار" else "ص $currentPage / 604"
     }
 
     private fun showGoToPageDialog() {
@@ -111,11 +111,11 @@ class MainActivity : AppCompatActivity() {
             setSelection(text.length)
         }
         AlertDialog.Builder(this)
-            .setTitle("الانتقال إلى الصفحة (1 - 604)")
+            .setTitle("الانتقال إلى الصفحة (0 اختبار - 604)")
             .setView(input)
             .setPositiveButton("انتقال") { _, _ ->
-                val p = input.text.toString().toIntOrNull()?.coerceIn(1, 604) ?: currentPage
-                viewPager.setCurrentItem(p - 1, false)
+                val p = input.text.toString().toIntOrNull()?.coerceIn(0, 604) ?: currentPage
+                viewPager.setCurrentItem(p, false)
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -127,8 +127,8 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("فهرس السور")
             .setItems(labels) { _, which ->
-                val targetPage = suras[which].page.coerceIn(1, 604)
-                viewPager.setCurrentItem(targetPage - 1, false)
+                val targetPage = suras[which].page.coerceIn(0, 604)
+                viewPager.setCurrentItem(targetPage, false)
             }
             .show()
     }
@@ -153,9 +153,9 @@ class MainActivity : AppCompatActivity() {
             holder.pageView.riwaya = riwaya
             holder.pageView.tajweed = tajweed
             holder.pageView.darkMode = darkMode
-            holder.pageView.page = position + 1
+            holder.pageView.page = position
         }
 
-        override fun getItemCount(): Int = 604
+        override fun getItemCount(): Int = 605
     }
 }

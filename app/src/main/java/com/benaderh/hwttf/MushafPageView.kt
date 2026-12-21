@@ -55,10 +55,10 @@ class MushafPageView @JvmOverloads constructor(
         if (lines.isEmpty()) return
 
         val fonts = MushafRepository.getFonts(riwaya)
-        val padX = w * 0.032f
-        val padY = h * 0.024f
+        val padX = w * 0.022f
+        val padY = h * 0.020f
         val availW = w - 2f * padX
-        val baseFontPx = w * 0.0525f
+        val baseFontPx = w * 0.0585f
         val isCompact = lines.size <= 10
 
         val lineStep: Float
@@ -142,6 +142,8 @@ class MushafPageView @JvmOverloads constructor(
                     } else {
                         paint.typeface = fonts.base
                         paint.textSize = lineFontPx
+                        paint.style = Paint.Style.FILL_AND_STROKE
+                        paint.strokeWidth = lineFontPx * 0.012f
                         paint.color = MushafTajweed.colorFor('.', darkMode)
                         canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft, yBase, true, paint)
                     }
@@ -196,6 +198,8 @@ class MushafPageView @JvmOverloads constructor(
     ) {
         paint.typeface = typeface
         paint.textSize = fontPx
+        paint.style = Paint.Style.FILL_AND_STROKE
+        paint.strokeWidth = fontPx * 0.012f
         val clusters = MushafTajweed.computeWordClusters(word, wSpec, mode, riwaya, isFirstWord)
         if (clusters.isEmpty()) return
 
@@ -210,10 +214,20 @@ class MushafPageView @JvmOverloads constructor(
 
         fun flushRun() {
             paint.color = MushafTajweed.colorFor(runCode, darkMode)
-            val advToEnd = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runEnd)
-            val runLeft = wordLeft + (totalAdv - advToEnd)
             val dx = if (runDagLeft) -fontPx * 0.15f else 0f
-            canvas.drawTextRun(word, runStart, runEnd, 0, word.length, runLeft + dx, yBase, true, paint)
+            if (runStart == 0 && runEnd == word.length) {
+                canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase, true, paint)
+                return
+            }
+            val advStart = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runStart)
+            val advEnd = paint.getRunAdvance(word, 0, word.length, 0, word.length, true, runEnd)
+            val clipRight = if (runStart == 0) wordRight + fontPx * 2f else wordLeft + (totalAdv - advStart) + dx
+            val clipLeft = if (runEnd == word.length) wordLeft - fontPx * 2f else wordLeft + (totalAdv - advEnd) + dx
+            if (clipRight <= clipLeft) return
+            canvas.save()
+            canvas.clipRect(clipLeft, yBase - fontPx * 1.6f, clipRight, yBase + fontPx * 1.1f)
+            canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft + dx, yBase, true, paint)
+            canvas.restore()
         }
 
         for (i in 1 until clusters.size) {
