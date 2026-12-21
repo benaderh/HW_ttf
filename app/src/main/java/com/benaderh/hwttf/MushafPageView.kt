@@ -341,8 +341,39 @@ class MushafPageView @JvmOverloads constructor(
 
             val hasCustomOffset = (dxArr != null && dxArr.any { it != 0 }) || (dyArr != null && dyArr.any { it != 0 })
 
-            // If no custom per-char offsets and no stacked ligatures, fast run grouping;
-            // otherwise render per-cluster so stacked ligatures (يـج) and (dx,dy) work per character!
+            // For mark layers (do, dag, waqf), if custom offsets are present, render each mark individually
+            // using a masked word so moving one mark (e.g. Kasra) never moves another mark (e.g. Maddah).
+            if (mode != "nd" && hasCustomOffset) {
+                val step = fontPx * 0.045f
+                for (c in clusters) {
+                    val baseDagX = if (c.dagLeft) -fontPx * 0.15f else 0f
+                    for (k in (c.start + 1) until c.end) {
+                        val ch = word[k]
+                        val isDagMark = (ch == '\u0670' || ch == '\u0653' || ch == '\u08F6' || ch == '\u065A' ||
+                            ch == '\u06E5' || ch == '\u06E6' || ch == '\u06E2' || ch == '\u065C')
+                        val isWaqfMark = (ch in '\u06D6'..'\u06DC')
+                        if (mode == "do" && (isDagMark || isWaqfMark)) continue
+                        if (mode == "dag" && !isDagMark) continue
+                        if (mode == "waqf" && !isWaqfMark) continue
+
+                        val sb = StringBuilder(word.length)
+                        for (idx in word.indices) {
+                            if (idx == k || !isCombiningChar(word[idx])) {
+                                sb.append(word[idx])
+                            }
+                        }
+                        val masked = sb.toString()
+                        val mCode = if (wSpec != null && k < wSpec.length && wSpec[k] != '.') wSpec[k] else c.code
+                        paint.color = MushafTajweed.colorFor(mCode, darkMode)
+                        val ox = (dxArr?.getOrNull(k) ?: 0) * step + baseDagX
+                        val oy = (dyArr?.getOrNull(k) ?: 0) * step
+                        canvas.drawTextRun(masked, 0, masked.length, 0, masked.length, wordLeft + ox, yBase + oy, true, paint)
+                    }
+                }
+                return
+            }
+
+            // Base layer (nd) or fast mark layer without custom offsets
             var i = 0
             while (i < clusters.size) {
                 val c = clusters[i]
@@ -353,12 +384,21 @@ class MushafPageView @JvmOverloads constructor(
                 val dx = dagX + offX
                 val dy = offY
 
-                // Detect stacked ligature: two consecutive clusters sharing same advance [aStart == aEnd]
-                if (aEnd == aStart && i + 1 < clusters.size && advAt[i + 2] > aStart) {
+                // Detect stacked ligature:
+                // Case A: zero-advance first cluster (aEnd == aStart)
+                // Case B: tall top glyph + tiny-advance stacked bottom glyph (e.g. يـج in يَجۡعَلُونَ: 1120 + 170)
+                val isStackedA = (aEnd == aStart && i + 1 < clusters.size && advAt[i + 2] > aStart)
+                val isStackedB = (mode == "nd" && i + 1 < clusters.size &&
+                    (aEnd - aStart) > fontPx * 0.35f &&
+                    (advAt[i + 2] - aEnd) > 0f &&
+                    (advAt[i + 2] - aEnd) < fontPx * 0.18f &&
+                    c.code != clusters[i + 1].code)
+
+                if (isStackedA || isStackedB) {
                     val ligEnd = advAt[i + 2]
                     val clipR = if (i == 0) wordRight + fontPx * 2f else wordLeft + (totalAdv - aStart)
                     val clipL = wordLeft + (totalAdv - ligEnd)
-                    val ySplit = yBase - fontPx * 0.25f
+                    val ySplit = yBase - fontPx * 0.22f
 
                     // Upper glyph (e.g. ي in يَجۡعَلُونَ)
                     paint.color = MushafTajweed.colorFor(c.code, darkMode)
@@ -412,6 +452,15 @@ class MushafPageView @JvmOverloads constructor(
                 }
                 i = j
             }
+        }
+
+        private fun isCombiningChar(ch: Char): Boolean {
+            val c = ch.code
+            return (c in 0x0610..0x061A) ||
+                (c in 0x064B..0x065F) ||
+                (c == 0x0670) ||
+                (c in 0x06D6..0x06ED) ||
+                (c in 0x08D3..0x08FF)
         }
 
         private fun hasAnyDagChar(s: String): Boolean {
