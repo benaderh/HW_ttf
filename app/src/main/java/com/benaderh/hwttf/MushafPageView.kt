@@ -360,8 +360,9 @@ class MushafPageView @JvmOverloads constructor(
                     val ox = (dxArr?.getOrNull(effIdx) ?: 0) * stepPx + dagLeftShift
                     val oy = (dyArr?.getOrNull(effIdx) ?: 0) * stepPx
 
+                    val effGy = if (g.layer == 1 && g.gy == 1050 && word.contains("للَّه")) 1525 else g.gy
                     val xPos = wordLeft + g.gx * scale + ox
-                    val yPos = yBase - g.gy * scale + oy
+                    val yPos = yBase - effGy * scale + oy
 
                     canvas.save()
                     canvas.translate(xPos, yPos)

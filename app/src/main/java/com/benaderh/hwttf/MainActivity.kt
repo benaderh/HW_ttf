@@ -92,7 +92,19 @@ class MainActivity : AppCompatActivity() {
         btnSura.setOnClickListener { showSurahPickerDialog() }
         findViewById<Button>(R.id.btnEdits).setOnClickListener { showEditsBackupDialog() }
 
+        requestImagePermissionIfNeeded()
         updateButtons()
+    }
+
+    private fun requestImagePermissionIfNeeded() {
+        val perm = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(perm), 101)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -214,7 +226,8 @@ class MainActivity : AppCompatActivity() {
                     topToolbar.visibility = if (topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 }
                 onWordLongClick = { hit ->
-                    WordEditorDialog.show(
+                    requestImagePermissionIfNeeded()
+                    LineCompareDialog.show(
                         context = this@MainActivity,
                         riwaya = riwaya,
                         page = page,
