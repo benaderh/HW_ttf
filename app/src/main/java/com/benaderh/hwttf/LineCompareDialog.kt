@@ -196,16 +196,16 @@ object LineCompareDialog {
         page: Int,
         lineIdx: Int,
         totalLines: Int,
-        lineOffsetShift: Int
+        lineOffsetFrac: Float
     ): Pair<Bitmap?, String?> {
         val file = File(imgPath)
         val isCompact = totalLines <= 10
-        val bandFrac = if (isCompact) 0.14f else 0.105f
+        val bandFrac = if (isCompact) 0.15f else 0.115f
         val centerFrac = (if (isCompact) {
             0.5f + ((lineIdx + 0.5f) - totalLines / 2f) * 0.085f
         } else {
             (lineIdx + 0.5f) / totalLines.toFloat()
-        }) + lineOffsetShift * 0.03f
+        }) + lineOffsetFrac
 
         fun cropFromStream(openStream: () -> java.io.InputStream?): Bitmap? {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -262,7 +262,8 @@ object LineCompareDialog {
     ) {
         val lines = MushafRepository.getPageLines(riwaya, page)
         val totalLines = maxOf(1, lines.size)
-        var lineOffsetShift = 0
+        var currentLineIdx = hit.lineIdx.coerceIn(0, totalLines - 1)
+        var lineOffsetFrac = 0f
 
         val density = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
@@ -286,7 +287,7 @@ object LineCompareDialog {
         val imgView = ImageView(context).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(145))
         }
         root.addView(imgView)
 
@@ -323,7 +324,7 @@ object LineCompareDialog {
         root.addView(permRow)
 
         fun loadCroppedLine() {
-            val (bmp, err) = decodeCroppedRegion(context, imgPath, riwaya, page, hit.lineIdx, totalLines, lineOffsetShift)
+            val (bmp, err) = decodeCroppedRegion(context, imgPath, riwaya, page, currentLineIdx, totalLines, lineOffsetFrac)
             if (bmp != null) {
                 imgView.setImageBitmap(bmp)
                 imgView.visibility = View.VISIBLE
@@ -343,10 +344,29 @@ object LineCompareDialog {
 
         loadCroppedLine()
 
+        var dragStartY = 0f
+        var dragStartFrac = 0f
+        imgView.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartY = ev.y
+                    dragStartFrac = lineOffsetFrac
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = ev.y - dragStartY
+                    lineOffsetFrac = (dragStartFrac - dy / dp(900).toFloat()).coerceIn(-0.45f, 0.45f)
+                    loadCroppedLine()
+                    true
+                }
+                else -> false
+            }
+        }
+
         val lineView = LineCompareView(context).apply {
             this.riwaya = riwaya
             this.page = page
-            this.lineIdx = hit.lineIdx
+            this.lineIdx = currentLineIdx
             this.tajweed = tajweed
             this.darkMode = darkMode
             this.selectedWordIdx = hit.wordIdx
@@ -359,18 +379,29 @@ object LineCompareDialog {
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(2))
+            setPadding(dp(6), dp(6), dp(6), dp(2))
         }
-        val btnShiftUp = Button(context).apply { text = "▲"; textSize = 12f }
-        val btnShiftDown = Button(context).apply { text = "▼"; textSize = 12f }
-        val btnEdit = Button(context).apply { text = "تعديل"; textSize = 12f }
-        val btnClose = Button(context).apply { text = "✕"; textSize = 12f }
-        for (b in listOf(btnShiftUp, btnShiftDown, btnEdit, btnClose)) {
+        val btnPrevLine = Button(context).apply { text = "سطر ▲"; textSize = 11.5f }
+        val btnNextLine = Button(context).apply { text = "سطر ▼"; textSize = 11.5f }
+        val btnShiftUp = Button(context).apply { text = "صورة ▲"; textSize = 11.5f }
+        val btnShiftDown = Button(context).apply { text = "صورة ▼"; textSize = 11.5f }
+        val btnEdit = Button(context).apply { text = "تعديل"; textSize = 11.5f }
+        val btnClose = Button(context).apply { text = "✕"; textSize = 11.5f }
+        for (b in listOf(btnPrevLine, btnNextLine, btnShiftUp, btnShiftDown, btnEdit, btnClose)) {
+            b.setPadding(dp(2), dp(2), dp(2), dp(2))
             btnRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+                setMargins(dp(2), 0, dp(2), 0)
             })
         }
         root.addView(btnRow)
+
+        fun switchLine(newIdx: Int) {
+            currentLineIdx = newIdx.coerceIn(0, totalLines - 1)
+            lineView.lineIdx = currentLineIdx
+            lineView.selectedWordIdx = 0
+            lineView.invalidate()
+            loadCroppedLine()
+        }
 
         fun openEditorFor(targetHit: WordHit) {
             WordEditorDialog.show(
@@ -387,8 +418,10 @@ object LineCompareDialog {
         }
 
         lineView.onWordTap = { tapped -> openEditorFor(tapped) }
-        btnShiftUp.setOnClickListener { lineOffsetShift--; loadCroppedLine() }
-        btnShiftDown.setOnClickListener { lineOffsetShift++; loadCroppedLine() }
+        btnPrevLine.setOnClickListener { if (currentLineIdx > 0) switchLine(currentLineIdx - 1) }
+        btnNextLine.setOnClickListener { if (currentLineIdx < totalLines - 1) switchLine(currentLineIdx + 1) }
+        btnShiftUp.setOnClickListener { lineOffsetFrac = (lineOffsetFrac - 0.02f).coerceIn(-0.45f, 0.45f); loadCroppedLine() }
+        btnShiftDown.setOnClickListener { lineOffsetFrac = (lineOffsetFrac + 0.02f).coerceIn(-0.45f, 0.45f); loadCroppedLine() }
         btnEdit.setOnClickListener { lineView.getSelectedHit()?.let { openEditorFor(it) } }
         btnClose.setOnClickListener { dialog.dismiss() }
 
