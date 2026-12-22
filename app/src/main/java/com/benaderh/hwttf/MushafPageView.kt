@@ -350,8 +350,38 @@ class MushafPageView @JvmOverloads constructor(
                 paint.strokeWidth = upem * 0.012f
 
                 for (g in shaped.glyphs) {
-                    val path = TtfGlyphCache.getFont(riwaya, g.layer).getPath(g.gid) ?: continue
                     val charIdx = g.cluster
+                    if (g.gid == 60) {
+                        // Decompose afii57410 (ا + ٓ) into independent alef (gid 65) + maddah (gid 109)
+                        val alefPath = TtfGlyphCache.getFont(riwaya, 0).getPath(65)
+                        if (alefPath != null) {
+                            val cAlef = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx, riwaya, isFirstWord, prevWord)
+                            paint.color = MushafTajweed.colorFor(cAlef, darkMode)
+                            val oxA = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx
+                            val oyA = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
+                            canvas.save()
+                            canvas.translate(wordLeft + (g.gx + 148) * scale + oxA, yBase - (g.gy + 10) * scale + oyA)
+                            canvas.scale(scale, scale)
+                            canvas.drawPath(alefPath, paint)
+                            canvas.restore()
+                        }
+                        val maddahPath = TtfGlyphCache.getFont(riwaya, 2).getPath(109)
+                        if (maddahPath != null) {
+                            val mIdx = if (charIdx + 1 < word.length && word[charIdx + 1] == '\u0653') charIdx + 1 else charIdx
+                            val cMad = MushafTajweed.colorCodeForGlyph(word, wSpec, 2, mIdx, riwaya, isFirstWord, prevWord)
+                            paint.color = MushafTajweed.colorFor(cMad, darkMode)
+                            val oxM = (dxArr?.getOrNull(mIdx) ?: 0) * stepPx
+                            val oyM = (dyArr?.getOrNull(mIdx) ?: 0) * stepPx
+                            canvas.save()
+                            canvas.translate(wordLeft + (g.gx + 63) * scale + oxM, yBase - (g.gy + 1395) * scale + oyM)
+                            canvas.scale(scale, scale)
+                            canvas.drawPath(maddahPath, paint)
+                            canvas.restore()
+                        }
+                        continue
+                    }
+
+                    val path = TtfGlyphCache.getFont(riwaya, g.layer).getPath(g.gid) ?: continue
                     val code = MushafTajweed.colorCodeForGlyph(word, wSpec, g.layer, charIdx, riwaya, isFirstWord, prevWord)
                     paint.color = MushafTajweed.colorFor(code, darkMode)
 
@@ -373,14 +403,61 @@ class MushafPageView @JvmOverloads constructor(
                 return
             }
 
-            // Fallback for newly-typed custom words not in pre-shaped dictionary
-            drawWordLayer(canvas, paint, fonts.nd, riwaya, darkMode, word, wSpec, "nd", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
-            drawWordLayer(canvas, paint, fonts.doFont, riwaya, darkMode, word, wSpec, "do", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
-            if (hasAnyDagChar(word)) {
-                drawWordLayer(canvas, paint, fonts.dag, riwaya, darkMode, word, wSpec, "dag", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
+            // Fallback for newly-edited custom words not in pre-shaped dictionary:
+            // Separate ا + ٓ (\u0627\u0653) so the font does not fuse them into afii57410
+            val detachedMaddahs = ArrayList<Triple<Int, Int, Int>>() // (strippedAlefIdx, origMaddahIdx)
+            val sbW = StringBuilder(word.length)
+            val sbS = StringBuilder(word.length)
+            val idxMap = ArrayList<Int>(word.length)
+            for (k in word.indices) {
+                if (word[k] == '\u0653' && k > 0 && word[k - 1] == '\u0627') {
+                    detachedMaddahs.add(Triple(sbW.length - 1, k, k))
+                } else {
+                    idxMap.add(k)
+                    sbW.append(word[k])
+                    sbS.append(if (wSpec != null && k < wSpec.length) wSpec[k] else '.')
+                }
             }
-            if (hasAnyWaqfChar(word)) {
-                drawWordLayer(canvas, paint, fonts.waqf, riwaya, darkMode, word, wSpec, "waqf", fontPx, wordRight, yBase, isFirstWord, dxArr, dyArr)
+            val cleanWord = sbW.toString()
+            val cleanSpec = sbS.toString()
+            val cleanDx = dxArr?.let { IntArray(cleanWord.length) { i -> it.getOrElse(idxMap[i]) { 0 } } }
+            val cleanDy = dyArr?.let { IntArray(cleanWord.length) { i -> it.getOrElse(idxMap[i]) { 0 } } }
+
+            drawWordLayer(canvas, paint, fonts.nd, riwaya, darkMode, cleanWord, cleanSpec, "nd", fontPx, wordRight, yBase, isFirstWord, cleanDx, cleanDy)
+            drawWordLayer(canvas, paint, fonts.doFont, riwaya, darkMode, cleanWord, cleanSpec, "do", fontPx, wordRight, yBase, isFirstWord, cleanDx, cleanDy)
+            if (hasAnyDagChar(cleanWord)) {
+                drawWordLayer(canvas, paint, fonts.dag, riwaya, darkMode, cleanWord, cleanSpec, "dag", fontPx, wordRight, yBase, isFirstWord, cleanDx, cleanDy)
+            }
+            if (hasAnyWaqfChar(cleanWord)) {
+                drawWordLayer(canvas, paint, fonts.waqf, riwaya, darkMode, cleanWord, cleanSpec, "waqf", fontPx, wordRight, yBase, isFirstWord, cleanDx, cleanDy)
+            }
+            if (detachedMaddahs.isNotEmpty()) {
+                val dagFont = TtfGlyphCache.getFont(riwaya, 2)
+                val maddahPath = dagFont.getPath(109)
+                if (maddahPath != null) {
+                    val upem = dagFont.unitsPerEm
+                    val scale = fontPx / upem
+                    val stepPx = fontPx * 0.045f
+                    paint.typeface = fonts.nd
+                    paint.textSize = fontPx
+                    val totalAdv = paint.getRunAdvance(cleanWord, 0, cleanWord.length, 0, cleanWord.length, true, cleanWord.length)
+                    val wordLeft = wordRight - totalAdv
+                    paint.style = Paint.Style.FILL_AND_STROKE
+                    paint.strokeWidth = upem * 0.012f
+                    for ((alefIdx, origMIdx, _) in detachedMaddahs) {
+                        val advAfterAlef = paint.getRunAdvance(cleanWord, 0, cleanWord.length, 0, cleanWord.length, true, alefIdx + 1)
+                        val xAlefLeft = wordLeft + (totalAdv - advAfterAlef)
+                        val code = MushafTajweed.colorCodeForGlyph(word, wSpec, 2, origMIdx, riwaya, isFirstWord, prevWord)
+                        paint.color = MushafTajweed.colorFor(code, darkMode)
+                        val ox = (dxArr?.getOrNull(origMIdx) ?: 0) * stepPx
+                        val oy = (dyArr?.getOrNull(origMIdx) ?: 0) * stepPx
+                        canvas.save()
+                        canvas.translate(xAlefLeft - 85f * scale + ox, yBase - 1395f * scale + oy)
+                        canvas.scale(scale, scale)
+                        canvas.drawPath(maddahPath, paint)
+                        canvas.restore()
+                    }
+                }
             }
         }
 

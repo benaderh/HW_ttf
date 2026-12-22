@@ -103,7 +103,12 @@ object WordEditorDialog {
         "\u06D8" to "م وقف",
         "\u06D9" to "لا وقف",
         "\u06DA" to "ج وقف",
-        "\u06DB" to "تعانق"
+        "\u06DB" to "تعانق",
+        "ء" to "همزة",
+        "ا" to "ألف",
+        "ى" to "ألف مقصورة",
+        "و" to "واو",
+        "ي" to "ياء"
     )
 
     fun show(
@@ -374,8 +379,15 @@ object WordEditorDialog {
                 setOnClickListener {
                     val insPos = if (curWord.isEmpty()) 0 else (selectedIdx + 1).coerceAtMost(curWord.length)
                     curWord = curWord.substring(0, insPos) + mark + curWord.substring(insPos)
-                    val inherited = curSpec.getOrElse(selectedIdx) { '.' }
-                    curSpec = curSpec.substring(0, insPos) + inherited + curSpec.substring(insPos)
+                    val defaultCode = when (mark) {
+                        "\u0653", "\u065A" -> '4'
+                        "\u08F6" -> '6'
+                        "\u0670" -> '2'
+                        "\u06E2" -> 'b'
+                        "\u06D6", "\u06D7", "\u06D8", "\u06D9", "\u06DA", "\u06DB" -> '0'
+                        else -> '.'
+                    }
+                    curSpec = curSpec.substring(0, insPos) + defaultCode + curSpec.substring(insPos)
                     val oldDx = curDx
                     val oldDy = curDy
                     curDx = IntArray(curWord.length) { idx ->
