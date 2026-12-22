@@ -260,8 +260,9 @@ object LineCompareDialog {
         hit: WordHit,
         onSaved: () -> Unit
     ) {
-        val lines = MushafRepository.getPageLines(riwaya, page)
-        val totalLines = maxOf(1, lines.size)
+        var currentPage = page
+        var lines = MushafRepository.getPageLines(riwaya, currentPage)
+        var totalLines = maxOf(1, lines.size)
         var currentLineIdx = hit.lineIdx.coerceIn(0, totalLines - 1)
         var lineOffsetFrac = 0f
 
@@ -278,10 +279,10 @@ object LineCompareDialog {
             setBackgroundColor(if (darkMode) Color.rgb(18, 18, 22) else Color.rgb(245, 245, 245))
         }
 
-        val imgPath = if (riwaya == "hafs") {
-            "/storage/emulated/0/QuranHW/HI/p$page.jpg"
+        fun currentImgPath(): String = if (riwaya == "hafs") {
+            "/storage/emulated/0/QuranHW/HI/p$currentPage.jpg"
         } else {
-            "/storage/emulated/0/QuranHW/WI/p$page.png"
+            "/storage/emulated/0/QuranHW/WI/p$currentPage.png"
         }
 
         val imgView = ImageView(context).apply {
@@ -324,7 +325,7 @@ object LineCompareDialog {
         root.addView(permRow)
 
         fun loadCroppedLine() {
-            val (bmp, err) = decodeCroppedRegion(context, imgPath, riwaya, page, currentLineIdx, totalLines, lineOffsetFrac)
+            val (bmp, err) = decodeCroppedRegion(context, currentImgPath(), riwaya, currentPage, currentLineIdx, totalLines, lineOffsetFrac)
             if (bmp != null) {
                 imgView.setImageBitmap(bmp)
                 imgView.visibility = View.VISIBLE
@@ -381,22 +382,27 @@ object LineCompareDialog {
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(6), dp(6), dp(2))
         }
-        val btnPrevLine = Button(context).apply { text = "سطر ▲"; textSize = 11.5f }
-        val btnNextLine = Button(context).apply { text = "سطر ▼"; textSize = 11.5f }
-        val btnShiftUp = Button(context).apply { text = "صورة ▲"; textSize = 11.5f }
-        val btnShiftDown = Button(context).apply { text = "صورة ▼"; textSize = 11.5f }
-        val btnEdit = Button(context).apply { text = "تعديل"; textSize = 11.5f }
-        val btnClose = Button(context).apply { text = "✕"; textSize = 11.5f }
-        for (b in listOf(btnPrevLine, btnNextLine, btnShiftUp, btnShiftDown, btnEdit, btnClose)) {
+        val btnPrevLine = Button(context).apply { text = "سطر ▲"; textSize = 12f }
+        val btnNextLine = Button(context).apply { text = "سطر ▼"; textSize = 12f }
+        val btnEdit = Button(context).apply { text = "تعديل"; textSize = 12f }
+        val btnClose = Button(context).apply { text = "✕"; textSize = 12f }
+        for (b in listOf(btnPrevLine, btnNextLine, btnEdit, btnClose)) {
             b.setPadding(dp(2), dp(2), dp(2), dp(2))
             btnRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(2), 0, dp(2), 0)
+                setMargins(dp(3), 0, dp(3), 0)
             })
         }
         root.addView(btnRow)
 
-        fun switchLine(newIdx: Int) {
+        fun switchLine(newPage: Int, newIdx: Int) {
+            if (newPage != currentPage) {
+                currentPage = newPage.coerceIn(1, 604)
+                lines = MushafRepository.getPageLines(riwaya, currentPage)
+                totalLines = maxOf(1, lines.size)
+                lineOffsetFrac = 0f
+            }
             currentLineIdx = newIdx.coerceIn(0, totalLines - 1)
+            lineView.page = currentPage
             lineView.lineIdx = currentLineIdx
             lineView.selectedWordIdx = 0
             lineView.invalidate()
@@ -407,7 +413,7 @@ object LineCompareDialog {
             WordEditorDialog.show(
                 context = context,
                 riwaya = riwaya,
-                page = page,
+                page = currentPage,
                 tajweed = tajweed,
                 darkMode = darkMode,
                 hit = targetHit
@@ -418,10 +424,21 @@ object LineCompareDialog {
         }
 
         lineView.onWordTap = { tapped -> openEditorFor(tapped) }
-        btnPrevLine.setOnClickListener { if (currentLineIdx > 0) switchLine(currentLineIdx - 1) }
-        btnNextLine.setOnClickListener { if (currentLineIdx < totalLines - 1) switchLine(currentLineIdx + 1) }
-        btnShiftUp.setOnClickListener { lineOffsetFrac = (lineOffsetFrac - 0.02f).coerceIn(-0.45f, 0.45f); loadCroppedLine() }
-        btnShiftDown.setOnClickListener { lineOffsetFrac = (lineOffsetFrac + 0.02f).coerceIn(-0.45f, 0.45f); loadCroppedLine() }
+        btnPrevLine.setOnClickListener {
+            if (currentLineIdx > 0) {
+                switchLine(currentPage, currentLineIdx - 1)
+            } else if (currentPage > 1) {
+                val prevLines = MushafRepository.getPageLines(riwaya, currentPage - 1)
+                switchLine(currentPage - 1, maxOf(0, prevLines.size - 1))
+            }
+        }
+        btnNextLine.setOnClickListener {
+            if (currentLineIdx < totalLines - 1) {
+                switchLine(currentPage, currentLineIdx + 1)
+            } else if (currentPage < 604) {
+                switchLine(currentPage + 1, 0)
+            }
+        }
         btnEdit.setOnClickListener { lineView.getSelectedHit()?.let { openEditorFor(it) } }
         btnClose.setOnClickListener { dialog.dismiss() }
 
