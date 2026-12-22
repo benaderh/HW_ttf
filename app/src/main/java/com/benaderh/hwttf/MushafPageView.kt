@@ -351,16 +351,23 @@ class MushafPageView @JvmOverloads constructor(
 
                 for (g in shaped.glyphs) {
                     val charIdx = g.cluster
-                    if (g.gid == 60) {
-                        // Decompose afii57410 (ا + ٓ) into independent alef (gid 65) + maddah (gid 109)
-                        val alefPath = TtfGlyphCache.getFont(riwaya, 0).getPath(65)
+                    if (g.gid == 60 || g.gid == 302) {
+                        // Decompose afii57410 (60) and afii57410.zz04 (302) into independent alef + maddah (109)
+                        val isConn = (g.gid == 302)
+                        val alefGid = if (isConn) 309 else 65
+                        val alefDx = if (isConn) 110 else 148
+                        val alefDy = if (isConn) 0 else 10
+                        val madDx = if (isConn) 10 else 63
+                        val madDy = if (isConn) 1360 else 1395
+
+                        val alefPath = TtfGlyphCache.getFont(riwaya, 0).getPath(alefGid)
                         if (alefPath != null) {
                             val cAlef = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx, riwaya, isFirstWord, prevWord)
                             paint.color = MushafTajweed.colorFor(cAlef, darkMode)
                             val oxA = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx
                             val oyA = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
                             canvas.save()
-                            canvas.translate(wordLeft + (g.gx + 148) * scale + oxA, yBase - (g.gy + 10) * scale + oyA)
+                            canvas.translate(wordLeft + (g.gx + alefDx) * scale + oxA, yBase - (g.gy + alefDy) * scale + oyA)
                             canvas.scale(scale, scale)
                             canvas.drawPath(alefPath, paint)
                             canvas.restore()
@@ -373,7 +380,7 @@ class MushafPageView @JvmOverloads constructor(
                             val oxM = (dxArr?.getOrNull(mIdx) ?: 0) * stepPx
                             val oyM = (dyArr?.getOrNull(mIdx) ?: 0) * stepPx
                             canvas.save()
-                            canvas.translate(wordLeft + (g.gx + 63) * scale + oxM, yBase - (g.gy + 1395) * scale + oyM)
+                            canvas.translate(wordLeft + (g.gx + madDx) * scale + oxM, yBase - (g.gy + madDy) * scale + oyM)
                             canvas.scale(scale, scale)
                             canvas.drawPath(maddahPath, paint)
                             canvas.restore()

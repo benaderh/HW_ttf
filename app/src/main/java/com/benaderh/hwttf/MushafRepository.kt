@@ -230,14 +230,18 @@ object MushafRepository {
         java.io.File(context.filesDir, OVERRIDES_FILE).writeText(exportOverridesJson(), Charsets.UTF_8)
     }
 
+    private fun isTrailingNonWordChar(ch: Char): Boolean {
+        val code = ch.code
+        return (code in 0x06D6..0x06DC) || code == 0x06DF || code == 0x06E9 ||
+            code == 0x2002 || code == 0x202F || (code in 0x0660..0x0669)
+    }
+
     fun stripWaqfMarks(s: String): String {
-        val sb = StringBuilder(s.length)
-        for (ch in s) {
-            val code = ch.code
-            if (code in 0x06D6..0x06DC || code == 0x06DF || code == 0x06E9) continue
-            sb.append(ch)
+        var end = s.length
+        while (end > 0 && isTrailingNonWordChar(s[end - 1])) {
+            end--
         }
-        return sb.toString()
+        return s.substring(0, end)
     }
 
     fun saveWordOverride(
@@ -261,6 +265,10 @@ object MushafRepository {
 
         if (applyForward) {
             val targetCore = stripWaqfMarks(origWordCore)
+            val baseOrigCore = getPageLines(riwaya, fromPage).getOrNull(fromLineIdx)?.let { line ->
+                val norm = MushafTajweed.normalizeText(line.text, line.spec, riwaya)
+                norm.text.split(" ").getOrNull(fromWordIdx)?.let { stripWaqfMarks(it) }
+            }
             val newCore = stripWaqfMarks(newText)
             val newCoreSpec = if (newSpec.length >= newCore.length) newSpec.substring(0, newCore.length) else newSpec.padEnd(newCore.length, '.')
             for (p in fromPage..604) {
@@ -278,7 +286,8 @@ object MushafRepository {
                         val existing = overrides[k]
                         val curWord = existing?.text ?: words[wi]
                         val curCore = stripWaqfMarks(curWord)
-                        if (curCore == targetCore) {
+                        val rawCore = stripWaqfMarks(words[wi])
+                        if (curCore == targetCore || (baseOrigCore != null && rawCore == baseOrigCore)) {
                             val trailing = curWord.substring(curCore.length)
                             val trailingSpec = ".".repeat(trailing.length)
                             val fullLen = newCore.length + trailing.length

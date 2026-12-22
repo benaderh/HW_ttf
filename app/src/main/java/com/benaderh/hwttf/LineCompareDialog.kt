@@ -258,6 +258,7 @@ object LineCompareDialog {
         tajweed: Boolean,
         darkMode: Boolean,
         hit: WordHit,
+        onPageChanged: ((Int) -> Unit)? = null,
         onSaved: () -> Unit
     ) {
         var currentPage = page
@@ -400,6 +401,7 @@ object LineCompareDialog {
                 lines = MushafRepository.getPageLines(riwaya, currentPage)
                 totalLines = maxOf(1, lines.size)
                 lineOffsetFrac = 0f
+                onPageChanged?.invoke(currentPage)
             }
             currentLineIdx = newIdx.coerceIn(0, totalLines - 1)
             lineView.page = currentPage

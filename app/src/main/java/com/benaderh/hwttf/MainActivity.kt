@@ -233,7 +233,13 @@ class MainActivity : AppCompatActivity() {
                         page = page,
                         tajweed = tajweed,
                         darkMode = darkMode,
-                        hit = hit
+                        hit = hit,
+                        onPageChanged = { newPage ->
+                            currentPage = newPage
+                            viewPager.setCurrentItem(newPage - 1, false)
+                            saveState()
+                            updateButtons()
+                        }
                     ) {
                         adapter.notifyDataSetChanged()
                     }
