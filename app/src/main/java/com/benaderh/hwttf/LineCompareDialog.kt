@@ -1,7 +1,9 @@
 package com.benaderh.hwttf
 
-import android.app.AlertDialog
+import android.app.Dialog
+import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
@@ -10,14 +12,19 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 
@@ -40,7 +47,7 @@ class LineCompareView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_UP) {
-            val pad = 8f
+            val pad = 10f
             val hit = hits.firstOrNull {
                 event.x >= it.rect.left - pad && event.x <= it.rect.right + pad &&
                     event.y >= it.rect.top - pad && event.y <= it.rect.bottom + pad
@@ -64,7 +71,7 @@ class LineCompareView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        canvas.drawColor(if (darkMode) Color.rgb(12, 12, 16) else Color.rgb(255, 253, 248))
+        canvas.drawColor(if (darkMode) Color.BLACK else Color.rgb(255, 253, 248))
 
         val lines = MushafRepository.getPageLines(riwaya, page)
         val item = lines.getOrNull(lineIdx) ?: return
@@ -77,9 +84,9 @@ class LineCompareView(context: Context) : View(context) {
         val words = Array(rawWords.size) { wi -> overrides[wi]?.text ?: rawWords[wi] }
         val wordSpecs = Array(rawWords.size) { wi -> overrides[wi]?.spec ?: rawSpecs?.getOrNull(wi) }
 
-        val padX = w * 0.025f
+        val padX = w * 0.012f
         val availW = w - 2f * padX
-        var fontPx = minOf(w * 0.072f, h * 0.42f)
+        var fontPx = minOf(w * 0.068f, h * 0.44f)
         val hasAnySpec = wordSpecs.any { it != null }
 
         val wordWidths = FloatArray(words.size)
@@ -103,10 +110,10 @@ class LineCompareView(context: Context) : View(context) {
         }
 
         val scaledWordsW = wordsSumW * scale
-        val spaceAdvance = naturalSpaceW * scale
+        val spaceAdvance = if (spaceCount == 0) naturalSpaceW * scale else maxOf(naturalSpaceW * scale * 0.7f, (availW - scaledWordsW) / spaceCount)
         val totalLineW = scaledWordsW + spaceCount * spaceAdvance
         var cursorRight = (w + totalLineW) / 2f
-        val yBase = h * 0.64f
+        val yBase = h * 0.65f
 
         for (wi in words.indices) {
             val word = words[wi]
@@ -167,6 +174,83 @@ class LineCompareView(context: Context) : View(context) {
 
 object LineCompareDialog {
 
+    private fun findMediaStoreImageUri(context: Context, riwaya: String, page: Int): Uri? {
+        val fileName = "p$page.${if (riwaya == "hafs") "jpg" else "png"}"
+        val folderKey = if (riwaya == "hafs") "QuranHW/HI" else "QuranHW/WI"
+        val proj = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATA)
+        val sel = "${MediaStore.Images.Media.DISPLAY_NAME}=? AND ${MediaStore.Images.Media.DATA} LIKE ?"
+        val args = arrayOf(fileName, "%$folderKey%")
+        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val id = c.getLong(0)
+                return ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            }
+        }
+        return null
+    }
+
+    private fun decodeCroppedRegion(
+        context: Context,
+        imgPath: String,
+        riwaya: String,
+        page: Int,
+        lineIdx: Int,
+        totalLines: Int,
+        lineOffsetShift: Int
+    ): Pair<Bitmap?, String?> {
+        val file = File(imgPath)
+        val isCompact = totalLines <= 10
+        val bandFrac = if (isCompact) 0.14f else 0.105f
+        val centerFrac = (if (isCompact) {
+            0.5f + ((lineIdx + 0.5f) - totalLines / 2f) * 0.085f
+        } else {
+            (lineIdx + 0.5f) / totalLines.toFloat()
+        }) + lineOffsetShift * 0.03f
+
+        fun cropFromStream(openStream: () -> java.io.InputStream?): Bitmap? {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            openStream()?.use { BitmapFactory.decodeStream(it, null, opts) }
+            val imgW = opts.outWidth
+            val imgH = opts.outHeight
+            if (imgW <= 0 || imgH <= 0) return null
+            val top = ((centerFrac - bandFrac / 2f) * imgH).toInt().coerceIn(0, imgH - 20)
+            val bot = ((centerFrac + bandFrac / 2f) * imgH).toInt().coerceIn(top + 20, imgH)
+            openStream()?.use { stream ->
+                val decoder = BitmapRegionDecoder.newInstance(stream, false)
+                val bmp = decoder?.decodeRegion(Rect(0, top, imgW, bot), BitmapFactory.Options())
+                decoder?.recycle()
+                return bmp
+            }
+            return null
+        }
+
+        if (file.exists() && file.canRead()) {
+            try {
+                val bmp = cropFromStream { file.inputStream() }
+                if (bmp != null) return Pair(bmp, null)
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val uri = findMediaStoreImageUri(context, riwaya, page)
+            if (uri != null) {
+                val bmp = cropFromStream { context.contentResolver.openInputStream(uri) }
+                if (bmp != null) return Pair(bmp, null)
+            }
+        } catch (_: Exception) {
+        }
+
+        val err = if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            "NEED_ALL_FILES"
+        } else if (!file.exists()) {
+            "غير موجود: $imgPath"
+        } else {
+            "تعذر قراءة: $imgPath"
+        }
+        return Pair(null, err)
+    }
+
     fun show(
         context: Context,
         riwaya: String,
@@ -183,11 +267,14 @@ object LineCompareDialog {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
+        val dialog = Dialog(context)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(8))
+            setPadding(0, dp(6), 0, dp(6))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(if (darkMode) Color.rgb(24, 24, 28) else Color.rgb(248, 250, 252))
+            setBackgroundColor(if (darkMode) Color.rgb(18, 18, 22) else Color.rgb(245, 245, 245))
         }
 
         val imgPath = if (riwaya == "hafs") {
@@ -196,90 +283,65 @@ object LineCompareDialog {
             "/storage/emulated/0/QuranHW/WI/p$page.png"
         }
 
-        val imgHeaderRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val imgTitle = TextView(context).apply {
-            text = "سطر المصحف المصور (ص $page - سطر ${hit.lineIdx + 1}):"
-            textSize = 12.5f
-            setTextColor(if (darkMode) Color.LTGRAY else Color.DKGRAY)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val btnShiftUp = Button(context).apply { text = "▲"; textSize = 11f }
-        val btnShiftDown = Button(context).apply { text = "▼"; textSize = 11f }
-        imgHeaderRow.addView(imgTitle)
-        imgHeaderRow.addView(btnShiftUp)
-        imgHeaderRow.addView(btnShiftDown)
-        root.addView(imgHeaderRow)
-
         val imgView = ImageView(context).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(115))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
         }
         root.addView(imgView)
 
-        val imgStatus = TextView(context).apply {
-            textSize = 11.5f
-            setTextColor(Color.rgb(220, 38, 38))
+        val permRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             visibility = View.GONE
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        root.addView(imgStatus)
+        val imgStatus = TextView(context).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(220, 38, 38))
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        val btnGrantFiles = Button(context).apply {
+            text = "منح صلاحية الوصول للملفات"
+            textSize = 12f
+            visibility = View.GONE
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+            }
+        }
+        permRow.addView(imgStatus)
+        permRow.addView(btnGrantFiles)
+        root.addView(permRow)
 
         fun loadCroppedLine() {
-            val f = File(imgPath)
-            if (!f.exists() || !f.canRead()) {
-                imgView.visibility = View.GONE
-                imgStatus.visibility = View.VISIBLE
-                imgStatus.text = if (!f.exists()) "الصورة غير موجودة: $imgPath" else "لا توجد صلاحية قراءة للصورة: $imgPath"
-                return
-            }
-            try {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(imgPath, opts)
-                val imgW = opts.outWidth
-                val imgH = opts.outHeight
-                if (imgW <= 0 || imgH <= 0) {
-                    imgView.visibility = View.GONE
-                    imgStatus.visibility = View.VISIBLE
-                    imgStatus.text = "تعذر قراءة أبعاد الصورة: $imgPath"
-                    return
-                }
-                val isCompact = totalLines <= 10
-                val bandFrac = if (isCompact) 0.14f else 0.105f
-                val centerFrac = if (isCompact) {
-                    0.5f + ((hit.lineIdx + 0.5f) - totalLines / 2f) * 0.085f
-                } else {
-                    (hit.lineIdx + 0.5f) / totalLines.toFloat()
-                } + lineOffsetShift * 0.03f
-                val top = ((centerFrac - bandFrac / 2f) * imgH).toInt().coerceIn(0, imgH - 20)
-                val bot = ((centerFrac + bandFrac / 2f) * imgH).toInt().coerceIn(top + 20, imgH)
-
-                val decoder = BitmapRegionDecoder.newInstance(imgPath, false)
-                val bmp: Bitmap = decoder.decodeRegion(Rect(0, top, imgW, bot), BitmapFactory.Options())
-                decoder.recycle()
+            val (bmp, err) = decodeCroppedRegion(context, imgPath, riwaya, page, hit.lineIdx, totalLines, lineOffsetShift)
+            if (bmp != null) {
                 imgView.setImageBitmap(bmp)
                 imgView.visibility = View.VISIBLE
-                imgStatus.visibility = View.GONE
-            } catch (e: Exception) {
+                permRow.visibility = View.GONE
+            } else {
                 imgView.visibility = View.GONE
-                imgStatus.visibility = View.VISIBLE
-                imgStatus.text = "خطأ في عرض الصورة: ${e.message}"
+                permRow.visibility = View.VISIBLE
+                if (err == "NEED_ALL_FILES") {
+                    imgStatus.text = "اضغط لمنح صلاحية قراءة مجلد QuranHW:"
+                    btnGrantFiles.visibility = View.VISIBLE
+                } else {
+                    imgStatus.text = err ?: ""
+                    btnGrantFiles.visibility = View.GONE
+                }
             }
         }
 
         loadCroppedLine()
-        btnShiftUp.setOnClickListener { lineOffsetShift--; loadCroppedLine() }
-        btnShiftDown.setOnClickListener { lineOffsetShift++; loadCroppedLine() }
-
-        val appLineTitle = TextView(context).apply {
-            text = "سطر التطبيق (اضغط على أي كلمة لتعديلها):"
-            textSize = 12.5f
-            setTextColor(if (darkMode) Color.LTGRAY else Color.DKGRAY)
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        root.addView(appLineTitle)
 
         val lineView = LineCompareView(context).apply {
             this.riwaya = riwaya
@@ -288,9 +350,27 @@ object LineCompareDialog {
             this.tajweed = tajweed
             this.darkMode = darkMode
             this.selectedWordIdx = hit.wordIdx
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(105))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135)).apply {
+                topMargin = dp(4)
+            }
         }
         root.addView(lineView)
+
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(2))
+        }
+        val btnShiftUp = Button(context).apply { text = "▲"; textSize = 12f }
+        val btnShiftDown = Button(context).apply { text = "▼"; textSize = 12f }
+        val btnEdit = Button(context).apply { text = "تعديل"; textSize = 12f }
+        val btnClose = Button(context).apply { text = "✕"; textSize = 12f }
+        for (b in listOf(btnShiftUp, btnShiftDown, btnEdit, btnClose)) {
+            btnRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            })
+        }
+        root.addView(btnRow)
 
         fun openEditorFor(targetHit: WordHit) {
             WordEditorDialog.show(
@@ -307,16 +387,14 @@ object LineCompareDialog {
         }
 
         lineView.onWordTap = { tapped -> openEditorFor(tapped) }
+        btnShiftUp.setOnClickListener { lineOffsetShift--; loadCroppedLine() }
+        btnShiftDown.setOnClickListener { lineOffsetShift++; loadCroppedLine() }
+        btnEdit.setOnClickListener { lineView.getSelectedHit()?.let { openEditorFor(it) } }
+        btnClose.setOnClickListener { dialog.dismiss() }
 
-        val scrollWrapper = ScrollView(context).apply { addView(root) }
-
-        AlertDialog.Builder(context)
-            .setTitle("مقارنة السطر — ص $page")
-            .setView(scrollWrapper)
-            .setPositiveButton("تعديل الكلمة المحددة") { _, _ ->
-                lineView.getSelectedHit()?.let { openEditorFor(it) }
-            }
-            .setNegativeButton("إغلاق", null)
-            .show()
+        dialog.setContentView(root)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
     }
 }
