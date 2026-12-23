@@ -107,7 +107,15 @@ object MushafTajweed {
         while (nextIdx < text.length && isCombining(text[nextIdx])) nextIdx++
         if (nextIdx >= text.length || text[nextIdx] != 'ه') return false
 
-        var before = prevIdx - 1
+        var before = start - 1
+        while (before > prevIdx) {
+            val ch = text[before]
+            if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
+            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+            before--
+        }
+
+        before = prevIdx - 1
         while (before >= 0) {
             val ch = text[before]
             if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false

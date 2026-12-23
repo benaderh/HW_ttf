@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 
 class TtfGlyphFont(bytes: ByteArray) {
     val unitsPerEm: Float
+    var fallbackFont: TtfGlyphFont? = null
     private val buf: ByteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
     private val glyfOffset: Int
     private val locaOffsets: IntArray
@@ -234,7 +235,7 @@ class TtfGlyphFont(bytes: ByteArray) {
                 pos += 8
             }
 
-            val sub = getPath(gid)
+            val sub = getPath(gid) ?: fallbackFont?.getPath(gid)
             if (sub != null) {
                 val dx = if ((flags and 0x0002) != 0) arg1.toFloat() else 0f
                 val dy = if ((flags and 0x0002) != 0) -arg2.toFloat() else 0f
@@ -253,9 +254,12 @@ object TtfGlyphCache {
     fun init(am: AssetManager) {
         if (fonts.isNotEmpty()) return
         for (r in listOf("hafs", "warsh")) {
+            val ndFont = TtfGlyphFont(am.open("${r}_nd.ttf").use { it.readBytes() })
+            val doFont = TtfGlyphFont(am.open("${r}_do.ttf").use { it.readBytes() })
+            ndFont.fallbackFont = doFont
             val arr = arrayOf(
-                TtfGlyphFont(am.open("${r}_nd.ttf").use { it.readBytes() }),
-                TtfGlyphFont(am.open("${r}_do.ttf").use { it.readBytes() }),
+                ndFont,
+                doFont,
                 TtfGlyphFont(am.open("${r}_dag.ttf").use { it.readBytes() }),
                 TtfGlyphFont(am.open("${r}_waqf.ttf").use { it.readBytes() })
             )

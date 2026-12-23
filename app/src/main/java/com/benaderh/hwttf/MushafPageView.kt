@@ -112,8 +112,8 @@ class MushafPageView @JvmOverloads constructor(
         if (lines.isEmpty()) return
 
         val fonts = MushafRepository.getFonts(riwaya)
-        val padX = if (page <= 2) w * 0.167f else w * 0.012f
-        val padY = h * 0.018f
+        val padX = if (page <= 2) w * 0.167f else w * 0.008f
+        val padY = h * 0.016f
         val availW = w - 2f * padX
         val isCompact = lines.size <= 10
 
@@ -122,14 +122,14 @@ class MushafPageView @JvmOverloads constructor(
         val startY: Float
         if (isCompact) {
             val maxCompactStep = (h - 2f * padY) / maxOf(1, lines.size)
-            val rawFont = minOf(w * 0.068f, maxCompactStep * 0.70f)
+            val rawFont = minOf(w * 0.074f, maxCompactStep * 0.74f)
             baseFontPx = rawFont
-            lineStep = rawFont * 1.56f
+            lineStep = rawFont * 1.54f
             val totalBlockH = lineStep * lines.size
             startY = (h - totalBlockH) / 2f + baseFontPx * 0.95f
         } else {
             lineStep = (h - 2f * padY) / lines.size.toFloat()
-            baseFontPx = minOf(w * 0.068f, lineStep * 0.72f)
+            baseFontPx = minOf(w * 0.074f, lineStep * 0.76f)
             startY = padY + lineStep * 0.72f
         }
 
@@ -146,7 +146,7 @@ class MushafPageView @JvmOverloads constructor(
             val nextItem = if (idx + 1 < lines.size) lines[idx + 1] else null
             val baseLen = MushafTajweed.DIACRITIC_STRIP_REGEX.replace(item.text, "").length
             val isCentered = if (page <= 2) {
-                false
+                (item.type == "b") || (idx == 1) || (page == 1 && idx == lines.size - 1)
             } else {
                 (item.type == "b") || (nextItem?.type == "s") || (baseLen < 33)
             }
@@ -353,7 +353,7 @@ class MushafPageView @JvmOverloads constructor(
                 val stepPx = fontPx * 0.045f
 
                 paint.style = Paint.Style.FILL_AND_STROKE
-                paint.strokeWidth = upem * 0.028f
+                paint.strokeWidth = upem * 0.030f
 
                 for (g in shaped.glyphs) {
                     val charIdx = g.cluster
