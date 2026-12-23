@@ -112,7 +112,7 @@ class MushafPageView @JvmOverloads constructor(
         if (lines.isEmpty()) return
 
         val fonts = MushafRepository.getFonts(riwaya)
-        val padX = w * 0.015f
+        val padX = if (page <= 2) w * 0.167f else w * 0.012f
         val padY = h * 0.018f
         val availW = w - 2f * padX
         val isCompact = lines.size <= 10
@@ -122,14 +122,14 @@ class MushafPageView @JvmOverloads constructor(
         val startY: Float
         if (isCompact) {
             val maxCompactStep = (h - 2f * padY) / maxOf(1, lines.size)
-            val rawFont = minOf(w * 0.064f, maxCompactStep * 0.66f)
+            val rawFont = minOf(w * 0.068f, maxCompactStep * 0.70f)
             baseFontPx = rawFont
             lineStep = rawFont * 1.56f
             val totalBlockH = lineStep * lines.size
             startY = (h - totalBlockH) / 2f + baseFontPx * 0.95f
         } else {
             lineStep = (h - 2f * padY) / lines.size.toFloat()
-            baseFontPx = minOf(w * 0.064f, lineStep * 0.68f)
+            baseFontPx = minOf(w * 0.068f, lineStep * 0.72f)
             startY = padY + lineStep * 0.72f
         }
 
@@ -145,7 +145,11 @@ class MushafPageView @JvmOverloads constructor(
             val norm = MushafTajweed.normalizeText(item.text, item.spec, riwaya)
             val nextItem = if (idx + 1 < lines.size) lines[idx + 1] else null
             val baseLen = MushafTajweed.DIACRITIC_STRIP_REGEX.replace(item.text, "").length
-            val isCentered = (item.type == "b") || (page <= 2) || (nextItem?.type == "s") || (baseLen < 33)
+            val isCentered = if (page <= 2) {
+                false
+            } else {
+                (item.type == "b") || (nextItem?.type == "s") || (baseLen < 33)
+            }
 
             // Split into space-separated words so justify distributes space strictly between words
             val rawWords = norm.text.split(' ')
@@ -212,14 +216,15 @@ class MushafPageView @JvmOverloads constructor(
                             isFirstWord = (wi == 0)
                         )
                     )
-                    if (tajweed && wSpec != null) {
-                        val prevWord = if (wi > 0) words[wi - 1] else null
-                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, wSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord)
+                    val prevWord = if (wi > 0) words[wi - 1] else null
+                    val effSpec = if (tajweed) wSpec else null
+                    if (effSpec != null || MushafRepository.getShapedWord(riwaya, word) != null) {
+                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, effSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord, tajweed)
                     } else {
                         paint.typeface = fonts.base
                         paint.textSize = lineFontPx
                         paint.style = Paint.Style.FILL_AND_STROKE
-                        paint.strokeWidth = lineFontPx * 0.012f
+                        paint.strokeWidth = lineFontPx * 0.028f
                         paint.color = MushafTajweed.colorFor('.', darkMode)
                         canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft, yBase, true, paint)
                     }
@@ -336,7 +341,8 @@ class MushafPageView @JvmOverloads constructor(
             isFirstWord: Boolean,
             dxArr: IntArray? = null,
             dyArr: IntArray? = null,
-            prevWord: String? = null
+            prevWord: String? = null,
+            tajweed: Boolean = true
         ) {
             val shaped = MushafRepository.getShapedWord(riwaya, word)
             if (shaped != null) {
@@ -347,10 +353,11 @@ class MushafPageView @JvmOverloads constructor(
                 val stepPx = fontPx * 0.045f
 
                 paint.style = Paint.Style.FILL_AND_STROKE
-                paint.strokeWidth = upem * 0.012f
+                paint.strokeWidth = upem * 0.028f
 
                 for (g in shaped.glyphs) {
                     val charIdx = g.cluster
+                    val chAtCluster = if (charIdx in word.indices) word[charIdx] else '\u0000'
                     if (g.gid == 60 || g.gid == 302) {
                         // Decompose afii57410 (60) and afii57410.zz04 (302) into independent alef + maddah (109)
                         val isConn = (g.gid == 302)
@@ -362,7 +369,7 @@ class MushafPageView @JvmOverloads constructor(
 
                         val alefPath = TtfGlyphCache.getFont(riwaya, 0).getPath(alefGid)
                         if (alefPath != null) {
-                            val cAlef = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx, riwaya, isFirstWord, prevWord)
+                            val cAlef = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx, riwaya, isFirstWord, prevWord) else '.'
                             paint.color = MushafTajweed.colorFor(cAlef, darkMode)
                             val oxA = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx
                             val oyA = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
@@ -375,7 +382,7 @@ class MushafPageView @JvmOverloads constructor(
                         val maddahPath = TtfGlyphCache.getFont(riwaya, 2).getPath(109)
                         if (maddahPath != null) {
                             val mIdx = if (charIdx + 1 < word.length && word[charIdx + 1] == '\u0653') charIdx + 1 else charIdx
-                            val cMad = MushafTajweed.colorCodeForGlyph(word, wSpec, 2, mIdx, riwaya, isFirstWord, prevWord)
+                            val cMad = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, 2, mIdx, riwaya, isFirstWord, prevWord) else '.'
                             paint.color = MushafTajweed.colorFor(cMad, darkMode)
                             val oxM = (dxArr?.getOrNull(mIdx) ?: 0) * stepPx
                             val oyM = (dyArr?.getOrNull(mIdx) ?: 0) * stepPx
@@ -388,17 +395,38 @@ class MushafPageView @JvmOverloads constructor(
                         continue
                     }
 
-                    val path = TtfGlyphCache.getFont(riwaya, g.layer).getPath(g.gid) ?: continue
-                    val code = MushafTajweed.colorCodeForGlyph(word, wSpec, g.layer, charIdx, riwaya, isFirstWord, prevWord)
+                    // Replace leaked waqf.alt/calt glyphs in nd layer with clean waqf glyph (240..246)
+                    val isWaqfChar = chAtCluster in '\u06D6'..'\u06DC'
+                    val effLayer = if (g.layer == 0 && isWaqfChar) 3 else g.layer
+                    val effGid = if (g.layer == 0 && isWaqfChar) (240 + (chAtCluster.code - 0x06D6)) else g.gid
+
+                    val path = TtfGlyphCache.getFont(riwaya, effLayer).getPath(effGid) ?: continue
+                    val code = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, effLayer, charIdx, riwaya, isFirstWord, prevWord) else '.'
                     paint.color = MushafTajweed.colorFor(code, darkMode)
 
-                    val effIdx = if (g.layer == 2) MushafTajweed.resolveDagCharIdx(word, charIdx) else charIdx
-                    val dagLeftShift = if (g.layer == 2 && MushafTajweed.isDagLeftMark(word, charIdx)) -fontPx * 0.15f else 0f
+                    val effIdx = if (effLayer == 2) MushafTajweed.resolveDagCharIdx(word, charIdx) else charIdx
+                    val dagLeftShift = if (effLayer == 2 && MushafTajweed.isDagLeftMark(word, charIdx)) -fontPx * 0.15f else 0f
                     val ox = (dxArr?.getOrNull(effIdx) ?: 0) * stepPx + dagLeftShift
                     val oy = (dyArr?.getOrNull(effIdx) ?: 0) * stepPx
 
-                    val effGy = if (g.layer == 1 && g.gy == 1050 && word.contains("للَّه")) 1525 else g.gy
-                    val xPos = wordLeft + g.gx * scale + ox
+                    var effGx = g.gx
+                    var effGy = if (effLayer == 1 && g.gy == 1050 && word.contains("للَّه")) 1525 else g.gy
+
+                    // Warsh waqf marks: bring closer to end of word horizontally & vertically
+                    if (riwaya == "warsh" && effLayer == 3) {
+                        effGx += 180
+                        effGy -= 240
+                    }
+
+                    // Warsh ya-tail (\u06D2) + kasra (\u0650): separate kasra below the curved tail
+                    if (riwaya == "warsh" && effLayer == 1 && chAtCluster == '\u0650' && word.contains('\u06D2')) {
+                        val yaPos = word.indexOf('\u06D2', charIdx)
+                        if (yaPos > charIdx && yaPos - charIdx <= 3) {
+                            effGy -= 280
+                        }
+                    }
+
+                    val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
 
                     canvas.save()

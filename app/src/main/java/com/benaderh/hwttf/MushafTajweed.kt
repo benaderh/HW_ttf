@@ -185,28 +185,79 @@ object MushafTajweed {
 
         if (layer == 0) {
             var code = getEffectiveCode(word, spec, charIdx, "nd")
-            if (riwaya == "warsh" && word[charIdx] == 'ل' && code == '.') {
+            val ch = word[charIdx]
+
+            // 1. Iqlab noon (ن followed by ۢ \u06E2 or \u065C) is silent/gray ('l')
+            if (ch == 'ن') {
+                val lim = minOf(word.length, charIdx + 5)
+                var hasIqlab = false
+                for (k in (charIdx + 1) until lim) {
+                    val mk = word[k]
+                    if (mk == '\u06E2' || mk == '\u065C') {
+                        hasIqlab = true
+                        break
+                    }
+                    if (!isCombining(mk)) break
+                }
+                if (hasIqlab) return 'l'
+            }
+
+            // 2. Allah middle lam: enforce tarqiq (black '.') if preceded by kasra/ya (e.g. لِلَّهِ, بِسۡمِ ٱللَّهِ)
+            if (ch == 'ل' && charIdx + 1 < word.length && word[charIdx + 1] == '\u0651') {
+                var prevL = charIdx - 1
+                while (prevL >= 0 && isCombining(word[prevL])) prevL--
+                var nextH = charIdx + 1
+                while (nextH < word.length && isCombining(word[nextH])) nextH++
+                if (prevL >= 0 && word[prevL] == 'ل' && nextH < word.length && word[nextH] == 'ه') {
+                    return if (isAllahMiddleLamTafkhim(word, charIdx, prevWord)) 't' else '.'
+                }
+            }
+
+            // 3. بِٱللَّهِ / بِاللَّهِ: initial alif after بـِ is black (not gray 's')
+            if ((ch == 'ٱ' || ch == 'ا') && code == 's' && charIdx >= 2 && word[0] == 'ب' && word[1] == '\u0650') {
+                val rest = word.substring(charIdx)
+                if (rest.startsWith("ٱللَّه") || rest.startsWith("اللَّه")) {
+                    return '.'
+                }
+            }
+
+            // 4. Warsh وَاسۡتَكۡبَرَ / وَٱسۡتَ...: hamzat wasl after وَ/فَ is gray ('s')
+            if (riwaya == "warsh" && (ch == 'ا' || ch == 'ٱ') && code == '.' && charIdx == 2 &&
+                (word[0] == 'و' || word[0] == 'ف') && word[1] == '\u064E' &&
+                charIdx + 2 < word.length && word[charIdx + 2] == '\u06E1'
+            ) {
+                return 's'
+            }
+
+            // 5. لِأٓدَمَ: madd/alif is badal orange ('3')
+            if (word.startsWith("لِأٓدَم") && (ch == 'أ' || ch == '\u0653') && code == '.') {
+                return '3'
+            }
+
+            if (riwaya == "warsh" && ch == 'ل' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 4), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
                 if (prevCtx.contains('ص') && nextCtx.contains("وٰ")) code = 't'
             }
-            if (code == '.' && isAllahMiddleLamTafkhim(word, charIdx, prevWord)) code = 't'
-            if (riwaya == "warsh" && word[charIdx] == '\u06D2' && code == '.') {
+            if (riwaya == "warsh" && ch == '\u06D2' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 3), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
                 if (prevCtx.contains('ش') && nextCtx.contains('ء')) code = '3'
             }
-            if (riwaya == "warsh" && word[charIdx] == 'ا' && code == 's') {
+            if (riwaya == "warsh" && ch == 'ا' && code == 's') {
                 val nextEnd = minOf(word.length, charIdx + 4)
                 if ((charIdx == 0 || isFirstWordInLine) && word.substring(charIdx, nextEnd).contains('\u06DF')) code = '.'
             }
-            if (riwaya == "warsh" && word[charIdx] == 'و' && code == '3') {
+            if (riwaya == "warsh" && ch == 'و' && code == '3') {
                 if (spec != null && charIdx + 1 < spec.length && spec[charIdx + 1] == 's') code = '.'
             }
             return code
         }
 
         // For mark layers (1=do, 2=dag, 3=waqf):
+        if (layer == 1 && word[charIdx] == '\u06EA') {
+            return '.'
+        }
         var baseIdx = charIdx
         while (baseIdx > 0 && isCombining(word[baseIdx])) baseIdx--
 

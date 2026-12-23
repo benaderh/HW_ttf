@@ -139,17 +139,18 @@ class LineCompareView(context: Context) : View(context) {
                 if (wi == selectedWordIdx) {
                     canvas.drawRoundRect(rect, 8f, 8f, hlPaint)
                 }
-                if (tajweed && wSpec != null) {
-                    val prevWord = if (wi > 0) words[wi - 1] else null
+                val prevWord = if (wi > 0) words[wi - 1] else null
+                val effSpec = if (tajweed) wSpec else null
+                if (effSpec != null || MushafRepository.getShapedWord(riwaya, word) != null) {
                     MushafPageView.drawColoredWord(
                         canvas, paint, fonts, riwaya, darkMode,
-                        word, wSpec, fontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord
+                        word, effSpec, fontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord, tajweed
                     )
                 } else {
                     paint.typeface = fonts.base
                     paint.textSize = fontPx
                     paint.style = Paint.Style.FILL_AND_STROKE
-                    paint.strokeWidth = fontPx * 0.012f
+                    paint.strokeWidth = fontPx * 0.028f
                     paint.color = MushafTajweed.colorFor('.', darkMode)
                     canvas.drawTextRun(word, 0, word.length, 0, word.length, wordLeft, yBase, true, paint)
                 }
