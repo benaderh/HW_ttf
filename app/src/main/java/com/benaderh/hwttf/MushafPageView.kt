@@ -364,6 +364,7 @@ class MushafPageView @JvmOverloads constructor(
 
                     // Decompose uni0670_uni0653 (290) into independent dagger alif (138) + maddah (109)
                     if (g.layer == 2 && g.gid == 290) {
+                        val dagLift = if (g.gy < 700) 220 else 0
                         val dagPath = TtfGlyphCache.getFont(riwaya, 2).getPath(138)
                         if (dagPath != null) {
                             val dIdx = if (chAtCluster == '\u0670') charIdx else MushafTajweed.resolveDagCharIdx(word, charIdx)
@@ -372,7 +373,7 @@ class MushafPageView @JvmOverloads constructor(
                             val oxD = (dxArr?.getOrNull(dIdx) ?: 0) * stepPx
                             val oyD = (dyArr?.getOrNull(dIdx) ?: 0) * stepPx
                             canvas.save()
-                            canvas.translate(wordLeft + (g.gx + 16) * scale + oxD, yBase - g.gy * scale + oyD)
+                            canvas.translate(wordLeft + (g.gx + 16) * scale + oxD, yBase - (g.gy + dagLift) * scale + oyD)
                             canvas.scale(scale, scale)
                             canvas.drawPath(dagPath, paint)
                             canvas.restore()
@@ -385,7 +386,7 @@ class MushafPageView @JvmOverloads constructor(
                             val oxM = (dxArr?.getOrNull(mIdx) ?: 0) * stepPx
                             val oyM = (dyArr?.getOrNull(mIdx) ?: 0) * stepPx
                             canvas.save()
-                            canvas.translate(wordLeft + g.gx * scale + oxM, yBase - (g.gy + 545) * scale + oyM)
+                            canvas.translate(wordLeft + g.gx * scale + oxM, yBase - (g.gy + 545 + dagLift) * scale + oyM)
                             canvas.scale(scale, scale)
                             canvas.drawPath(madPath, paint)
                             canvas.restore()
@@ -502,6 +503,16 @@ class MushafPageView @JvmOverloads constructor(
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
                         effGy -= 1150
+                    }
+
+                    // Lift low dagger alif (uni0670, gid=138) so it clears base letters/teeth cleanly
+                    if (effLayer == 2 && effGid == 138 && effGy < 700) {
+                        effGy += 240
+                    }
+
+                    // Separate kasra below hamza-below (\u0655, e.g. وَالنَّبِيٓـِٕۧنَ)
+                    if (effLayer == 1 && chAtCluster == '\u0650' && charIdx > 0 && word[charIdx - 1] == '\u0655') {
+                        effGy -= 220
                     }
 
                     val xPos = wordLeft + effGx * scale + ox
