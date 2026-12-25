@@ -237,11 +237,18 @@ object MushafTajweed {
                 return 's'
             }
 
-            // 5. Warsh badal madd (ءَا as in ءَانِيَةٍ, ءَامَنَ, ءَايَٰت): bare alif after hamza+fatha is orange ('3')
+            // 5. Warsh badal madd (ءَا as in ءَانِيَةٍ, ءَامَنَ, ءَايَٰت, and naql اٰ as in اٰنِيَةٖۖ): orange ('3')
             if (riwaya == "warsh" && ch == 'ا' && code == '.' && charIdx >= 2 &&
                 word[charIdx - 2] == 'ء' && word[charIdx - 1] == '\u064E' &&
                 (charIdx + 1 >= word.length || word[charIdx + 1] != '\u0653')
             ) {
+                return '3'
+            }
+            if (riwaya == "warsh" && ch == 'ا' && charIdx == 0 && word.length > 1 && word[1] == '\u0670' && code == '.') {
+                return '3'
+            }
+            // Warsh اُ۬لُاول۪ىٰ / الُاولَىٰ: و is orange ('3')
+            if (riwaya == "warsh" && ch == 'و' && word.contains("لُاول") && code == '.') {
                 return '3'
             }
 
@@ -285,9 +292,19 @@ object MushafTajweed {
             val effRaw = if (spec != null && effIdx < spec.length) spec[effIdx] else '.'
             if (effRaw == '0') return '.'
             val ch = word[effIdx]
-            // Dagger alif (\u0670) directly over alif maqsura (\u0649) is black (e.g. سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ, تَنس۪ىٰٓ)
+            // Dagger alif (\u0670) directly over alif maqsura (\u0649):
+            // - End-of-word ىٰ (سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ, تَنس۪ىٰٓ) is black ('.')
+            // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3')
             if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
-                return '.'
+                var hasFollowingLetter = false
+                for (k in (effIdx + 1) until word.length) {
+                    val nk = word[k]
+                    if (!isCombining(nk) && nk !in '\u06D6'..'\u06DC' && nk != '\u2002') {
+                        hasFollowingLetter = true
+                        break
+                    }
+                }
+                return if (hasFollowingLetter) '3' else '.'
             }
             // Warsh badal madd with naql (e.g. عَيۡنٍ اٰنِيَةٖۖ): initial اٰ is orange ('3')
             if (riwaya == "warsh" && ch == '\u0670' && effIdx == 1 && word[0] == 'ا' && effRaw == '.') {

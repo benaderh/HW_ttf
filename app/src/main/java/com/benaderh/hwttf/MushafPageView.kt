@@ -498,11 +498,22 @@ class MushafPageView @JvmOverloads constructor(
                         }
                     }
 
+                    // Iqlab meem: pull slightly right so it stays attached to its own word (e.g. مِنۢ بَيۡنِ)
+                    if (effLayer == 2 && (chAtCluster == '\u065C' || chAtCluster == '\u06E2')) {
+                        effGx += 280
+                    }
+
                     // Low iqlab meem below kasra/kasratan (e.g. يَوۡمَئِذِۢ)
                     if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
                         effGy -= 1150
+                    }
+
+                    // Separate sukun on ب from two dots of following ق (e.g. وَأَبۡق۪ىٰٓۖ)
+                    if (effLayer == 1 && effGid == 251 && charIdx + 1 < word.length && word[charIdx + 1] == 'ق') {
+                        effGx += 120
+                        effGy += 220
                     }
 
                     // Lift low dagger alif (uni0670, gid=138) so it clears base letters/teeth cleanly
