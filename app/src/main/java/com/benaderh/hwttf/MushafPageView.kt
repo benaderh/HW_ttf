@@ -518,8 +518,8 @@ class MushafPageView @JvmOverloads constructor(
                     val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
 
-                    // لِأٓدَمَ (laa02, gid=578): color left alif orange ('3') when in tajweed mode
-                    if (tajweed && effLayer == 0 && effGid == 578 && word.startsWith("لِأٓدَم")) {
+                    // لِأٓ... (laa02, gid=578, e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): color left alif orange ('3') when in tajweed mode
+                    if (tajweed && effLayer == 0 && effGid == 578 && word.contains("لِأٓ")) {
                         canvas.save()
                         canvas.translate(xPos, yPos)
                         canvas.scale(scale, scale)

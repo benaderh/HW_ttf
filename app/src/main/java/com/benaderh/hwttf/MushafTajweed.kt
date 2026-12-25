@@ -245,8 +245,8 @@ object MushafTajweed {
                 return '3'
             }
 
-            // 6. لِأٓدَمَ: madd/alif is badal orange ('3')
-            if (word.startsWith("لِأٓدَم") && (ch == 'أ' || ch == '\u0653') && code == '.') {
+            // 6. لِأٓ... (e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): madd/alif is badal orange ('3')
+            if (word.contains("لِأٓ") && (ch == 'أ' || ch == '\u0653') && code == '.') {
                 return '3'
             }
 
@@ -288,6 +288,10 @@ object MushafTajweed {
             // Dagger alif (\u0670) directly over alif maqsura (\u0649) is black (e.g. سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ, تَنس۪ىٰٓ)
             if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
                 return '.'
+            }
+            // Warsh badal madd with naql (e.g. عَيۡنٍ اٰنِيَةٖۖ): initial اٰ is orange ('3')
+            if (riwaya == "warsh" && ch == '\u0670' && effIdx == 1 && word[0] == 'ا' && effRaw == '.') {
+                return '3'
             }
             if (ch == '\u06E2' || ch == '\u065C') {
                 return if (effRaw != '.') effRaw else 'b'
