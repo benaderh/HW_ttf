@@ -355,14 +355,75 @@ class MushafPageView @JvmOverloads constructor(
                 paint.style = Paint.Style.FILL_AND_STROKE
                 paint.strokeWidth = upem * 0.030f
 
+                val hasLamAlefMadd = shaped.glyphs.any { it.layer == 0 && it.gid == 1099 } &&
+                    shaped.glyphs.any { it.layer == 0 && it.gid == 302 }
+
                 for (g in shaped.glyphs) {
                     val charIdx = g.cluster
                     val chAtCluster = if (charIdx in word.indices) word[charIdx] else '\u0000'
+
+                    // Decompose uni0670_uni0653 (290) into independent dagger alif (138) + maddah (109)
+                    if (g.layer == 2 && g.gid == 290) {
+                        val dagPath = TtfGlyphCache.getFont(riwaya, 2).getPath(138)
+                        if (dagPath != null) {
+                            val dIdx = if (chAtCluster == '\u0670') charIdx else MushafTajweed.resolveDagCharIdx(word, charIdx)
+                            val cDag = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, 2, dIdx, riwaya, isFirstWord, prevWord) else '.'
+                            paint.color = MushafTajweed.colorFor(cDag, darkMode)
+                            val oxD = (dxArr?.getOrNull(dIdx) ?: 0) * stepPx
+                            val oyD = (dyArr?.getOrNull(dIdx) ?: 0) * stepPx
+                            canvas.save()
+                            canvas.translate(wordLeft + (g.gx + 16) * scale + oxD, yBase - g.gy * scale + oyD)
+                            canvas.scale(scale, scale)
+                            canvas.drawPath(dagPath, paint)
+                            canvas.restore()
+                        }
+                        val madPath = TtfGlyphCache.getFont(riwaya, 2).getPath(109)
+                        if (madPath != null) {
+                            val mIdx = if (charIdx + 1 < word.length && word[charIdx + 1] == '\u0653') charIdx + 1 else charIdx
+                            val cMad = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, 2, mIdx, riwaya, isFirstWord, prevWord) else '.'
+                            paint.color = MushafTajweed.colorFor(cMad, darkMode)
+                            val oxM = (dxArr?.getOrNull(mIdx) ?: 0) * stepPx
+                            val oyM = (dyArr?.getOrNull(mIdx) ?: 0) * stepPx
+                            canvas.save()
+                            canvas.translate(wordLeft + g.gx * scale + oxM, yBase - (g.gy + 545) * scale + oyM)
+                            canvas.scale(scale, scale)
+                            canvas.drawPath(madPath, paint)
+                            canvas.restore()
+                        }
+                        continue
+                    }
+
+                    // Fix كَلَّآ / لَّآ (TJ124 + afii57410.zz04) to render as true لا ligature (TJ126 + TJ127)
+                    if (hasLamAlefMadd && g.layer == 0 && g.gid == 1099) {
+                        val lamPath = TtfGlyphCache.getFont(riwaya, 0).getPath(1101)
+                        if (lamPath != null) {
+                            val cLam = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx, riwaya, isFirstWord, prevWord) else '.'
+                            paint.color = MushafTajweed.colorFor(cLam, darkMode)
+                            val oxL = (dxArr?.getOrNull(charIdx) ?: 0) * stepPx
+                            val oyL = (dyArr?.getOrNull(charIdx) ?: 0) * stepPx
+                            canvas.save()
+                            canvas.translate(wordLeft + g.gx * scale + oxL, yBase - g.gy * scale + oyL)
+                            canvas.scale(scale, scale)
+                            canvas.drawPath(lamPath, paint)
+                            canvas.restore()
+                        }
+                        continue
+                    }
+
                     if (g.gid == 60 || g.gid == 302) {
                         // Decompose afii57410 (60) and afii57410.zz04 (302) into independent alef + maddah (109)
                         val isConn = (g.gid == 302)
-                        val alefGid = if (isConn) 309 else 65
-                        val alefDx = if (isConn) 110 else 148
+                        val useLaAlef = (isConn && hasLamAlefMadd)
+                        val alefGid = when {
+                            useLaAlef -> 1102
+                            isConn -> 309
+                            else -> 65
+                        }
+                        val alefDx = when {
+                            useLaAlef -> 0
+                            isConn -> 110
+                            else -> 148
+                        }
                         val alefDy = if (isConn) 0 else 10
                         val madDx = if (isConn) 10 else 63
                         val madDy = if (isConn) 1360 else 1395
@@ -418,6 +479,16 @@ class MushafPageView @JvmOverloads constructor(
                         effGy -= 240
                     }
 
+                    // Warsh ya-tail (\u06D2) spacing after non-joining letters (د ذ ر ز و)
+                    if (riwaya == "warsh" && effLayer == 0 && effGid == 1412 && charIdx > 0) {
+                        var prevBase = charIdx - 1
+                        while (prevBase > 0 && MushafTajweed.isCombiningMark(word[prevBase])) prevBase--
+                        val pCh = word[prevBase]
+                        if (pCh == 'د' || pCh == 'ذ' || pCh == 'ر' || pCh == 'ز' || pCh == 'و') {
+                            effGx -= 180
+                        }
+                    }
+
                     // Warsh ya-tail (\u06D2) + kasra (\u0650): separate kasra below the curved tail
                     if (riwaya == "warsh" && effLayer == 1 && chAtCluster == '\u0650' && word.contains('\u06D2')) {
                         val yaPos = word.indexOf('\u06D2', charIdx)
@@ -426,12 +497,36 @@ class MushafPageView @JvmOverloads constructor(
                         }
                     }
 
+                    // Low iqlab meem below kasra/kasratan (e.g. يَوۡمَئِذِۢ)
+                    if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
+                        (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
+                    ) {
+                        effGy -= 1150
+                    }
+
                     val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
+
+                    // لِأٓدَمَ (laa02, gid=578): color left alif orange ('3') when in tajweed mode
+                    if (tajweed && effLayer == 0 && effGid == 578 && word.startsWith("لِأٓدَم")) {
+                        canvas.save()
+                        canvas.translate(xPos, yPos)
+                        canvas.scale(scale, scale)
+                        canvas.drawPath(path, paint)
+                        canvas.clipRect(20f, -1700f, 520f, 400f)
+                        paint.color = MushafTajweed.colorFor('3', darkMode)
+                        canvas.drawPath(path, paint)
+                        canvas.restore()
+                        continue
+                    }
 
                     canvas.save()
                     canvas.translate(xPos, yPos)
                     canvas.scale(scale, scale)
+                    // Enlarge imala dot (uni06EA, gid=260) by 1.45x around its center (209, 242)
+                    if (effLayer == 1 && effGid == 260) {
+                        canvas.scale(1.45f, 1.45f, 209f, 242f)
+                    }
                     canvas.drawPath(path, paint)
                     canvas.restore()
                 }

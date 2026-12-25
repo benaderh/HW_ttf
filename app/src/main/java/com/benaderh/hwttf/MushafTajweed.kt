@@ -237,7 +237,15 @@ object MushafTajweed {
                 return 's'
             }
 
-            // 5. لِأٓدَمَ: madd/alif is badal orange ('3')
+            // 5. Warsh badal madd (ءَا as in ءَانِيَةٍ, ءَامَنَ, ءَايَٰت): bare alif after hamza+fatha is orange ('3')
+            if (riwaya == "warsh" && ch == 'ا' && code == '.' && charIdx >= 2 &&
+                word[charIdx - 2] == 'ء' && word[charIdx - 1] == '\u064E' &&
+                (charIdx + 1 >= word.length || word[charIdx + 1] != '\u0653')
+            ) {
+                return '3'
+            }
+
+            // 6. لِأٓدَمَ: madd/alif is badal orange ('3')
             if (word.startsWith("لِأٓدَم") && (ch == 'أ' || ch == '\u0653') && code == '.') {
                 return '3'
             }
@@ -277,6 +285,10 @@ object MushafTajweed {
             val effRaw = if (spec != null && effIdx < spec.length) spec[effIdx] else '.'
             if (effRaw == '0') return '.'
             val ch = word[effIdx]
+            // Dagger alif (\u0670) directly over alif maqsura (\u0649) is black (e.g. سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ, تَنس۪ىٰٓ)
+            if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
+                return '.'
+            }
             if (ch == '\u06E2' || ch == '\u065C') {
                 return if (effRaw != '.') effRaw else 'b'
             }
