@@ -529,6 +529,20 @@ class MushafPageView @JvmOverloads constructor(
                     val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
 
+                    // Warsh _458.w (اٰ in اٰنِيَةٖۖ): keep right stroke (مطة, x>=330) black, color left alif (x<330) orange ('3')
+                    if (tajweed && riwaya == "warsh" && effLayer == 0 && effGid == 1426) {
+                        canvas.save()
+                        canvas.translate(xPos, yPos)
+                        canvas.scale(scale, scale)
+                        paint.color = MushafTajweed.colorFor('.', darkMode)
+                        canvas.drawPath(path, paint)
+                        canvas.clipRect(0f, -1600f, 330f, 300f)
+                        paint.color = MushafTajweed.colorFor('3', darkMode)
+                        canvas.drawPath(path, paint)
+                        canvas.restore()
+                        continue
+                    }
+
                     // لِأٓ... (laa02, gid=578, e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): color left alif orange ('3') when in tajweed mode
                     if (tajweed && effLayer == 0 && effGid == 578 && word.contains("لِأٓ")) {
                         canvas.save()
