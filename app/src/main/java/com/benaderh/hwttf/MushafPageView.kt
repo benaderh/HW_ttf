@@ -541,6 +541,11 @@ class MushafPageView @JvmOverloads constructor(
                         effGy -= 220
                     }
 
+                    // Separate fatha above hamza-above (\u0654, e.g. خَطِيَٓٔتِے)
+                    if (effLayer == 1 && effGid == 104 && chAtCluster == '\u064E' && charIdx > 0 && word[charIdx - 1] == '\u0654') {
+                        effGy += 180
+                    }
+
                     // Lift maddah over small waw after damma (e.g. تَلۡوُۥٓاْ p100 L4)
                     if (effLayer == 2 && effGid == 109 && chAtCluster == '\u0653' && charIdx >= 2 && word[charIdx - 1] == '\u06E5') {
                         effGy += 220
