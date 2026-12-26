@@ -541,6 +541,11 @@ class MushafPageView @JvmOverloads constructor(
                         effGy -= 220
                     }
 
+                    // Lift maddah over small waw after damma (e.g. تَلۡوُۥٓاْ p100 L4)
+                    if (effLayer == 2 && effGid == 109 && chAtCluster == '\u0653' && charIdx >= 2 && word[charIdx - 1] == '\u06E5') {
+                        effGy += 220
+                    }
+
                     val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
 

@@ -110,16 +110,16 @@ object MushafTajweed {
         var before = start - 1
         while (before > prevIdx) {
             val ch = text[before]
-            if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
-            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+            if (ch == '\u0650' || ch == 'ي' || ch == 'ۦ' || ch == '\u06D2') return false
+            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670' || ch == 'ى') return true
             before--
         }
 
         before = prevIdx - 1
         while (before >= 0) {
             val ch = text[before]
-            if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
-            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+            if (ch == '\u0650' || ch == 'ي' || ch == 'ۦ' || ch == '\u06D2') return false
+            if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670' || ch == 'ى') return true
             if (ch == 'ٱ' || ch == 'ا' || ch == ' ' || ch == '\u202F' || ch == '\u2002' || isCombining(ch)) {
                 before--
                 continue
@@ -130,8 +130,8 @@ object MushafTajweed {
             var pIdx = prevWord.length - 1
             while (pIdx >= 0) {
                 val ch = prevWord[pIdx]
-                if (ch == '\u0650' || ch == 'ي' || ch == 'ى' || ch == 'ۦ') return false
-                if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670') return true
+                if (ch == '\u0650' || ch == 'ي' || ch == 'ۦ' || ch == '\u06D2') return false
+                if (ch == '\u064E' || ch == '\u064F' || ch == '\u064B' || ch == '\u064C' || ch == '\u0670' || ch == 'ى') return true
                 if (ch == 'ا' || ch == 'ٱ' || ch == '\u06E1' || isCombining(ch) || ch in '\u06D6'..'\u06DC') {
                     pIdx--
                     continue
