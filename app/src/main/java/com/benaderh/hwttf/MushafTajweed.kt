@@ -293,9 +293,14 @@ object MushafTajweed {
             if (effRaw == '0') return '.'
             val ch = word[effIdx]
             // Dagger alif (\u0670) directly over alif maqsura (\u0649):
-            // - End-of-word ىٰ (سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ, تَنس۪ىٰٓ) is black ('.')
+            // - If it carries madd ('4', '5', '6') or is followed by maddah (\u0653) (e.g. ٱسۡتَوَىٰٓ), keep its madd color!
+            // - End-of-word ىٰ without madd (سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ) is black ('.')
             // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3')
             if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
+                val hasMaddah = (effIdx + 1 < word.length && word[effIdx + 1] == '\u0653')
+                if (effRaw in charArrayOf('4', '5', '6') || hasMaddah) {
+                    return if (effRaw != '.') effRaw else '4'
+                }
                 var hasFollowingLetter = false
                 for (k in (effIdx + 1) until word.length) {
                     val nk = word[k]
