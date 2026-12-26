@@ -216,7 +216,18 @@ class MushafPageView @JvmOverloads constructor(
                             isFirstWord = (wi == 0)
                         )
                     )
-                    val prevWord = if (wi > 0) words[wi - 1] else null
+                    val prevWord = if (wi > 0) {
+                        words[wi - 1]
+                    } else if (idx > 0 && lines[idx - 1].type != "s") {
+                        val prevNorm = MushafTajweed.normalizeText(lines[idx - 1].text, lines[idx - 1].spec, riwaya)
+                        prevNorm.text.split(' ').lastOrNull { it.isNotEmpty() }
+                    } else if (page > 1) {
+                        val prevPageLast = MushafRepository.getPageLines(riwaya, page - 1).lastOrNull { it.type != "s" }
+                        prevPageLast?.let {
+                            val prevNorm = MushafTajweed.normalizeText(it.text, it.spec, riwaya)
+                            prevNorm.text.split(' ').lastOrNull { w -> w.isNotEmpty() }
+                        }
+                    } else null
                     val effSpec = if (tajweed) wSpec else null
                     if (effSpec != null || MushafRepository.getShapedWord(riwaya, word) != null) {
                         drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, effSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord, tajweed)
