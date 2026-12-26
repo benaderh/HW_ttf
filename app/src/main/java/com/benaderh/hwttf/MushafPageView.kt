@@ -355,8 +355,12 @@ class MushafPageView @JvmOverloads constructor(
                 paint.style = Paint.Style.FILL_AND_STROKE
                 paint.strokeWidth = upem * 0.030f
 
-                val hasLamAlefMadd = shaped.glyphs.any { it.layer == 0 && it.gid == 1099 } &&
-                    shaped.glyphs.any { it.layer == 0 && it.gid == 302 }
+                val lamGlyph = shaped.glyphs.firstOrNull { it.layer == 0 && it.gid == 1099 }
+                val alefMaddGlyph = shaped.glyphs.firstOrNull { it.layer == 0 && it.gid == 302 }
+                val hasLamAlefMadd = lamGlyph != null && alefMaddGlyph != null &&
+                    alefMaddGlyph.cluster > lamGlyph.cluster &&
+                    alefMaddGlyph.cluster <= word.length &&
+                    word.substring(lamGlyph.cluster + 1, alefMaddGlyph.cluster).all { MushafTajweed.isCombiningMark(it) }
 
                 for (g in shaped.glyphs) {
                     val charIdx = g.cluster
@@ -564,6 +568,12 @@ class MushafPageView @JvmOverloads constructor(
                         canvas.scale(1.45f, 1.45f, 209f, 242f)
                     }
                     canvas.drawPath(path, paint)
+                    // Ensure خ dot in TJ023 (gid=998, e.g. يَخۡفَىٰ, يَخۡرُجُ) is solid and filled
+                    if (effLayer == 0 && effGid == 998) {
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(262f, -946f, 122f, paint)
+                        paint.style = Paint.Style.FILL_AND_STROKE
+                    }
                     canvas.restore()
                 }
                 return

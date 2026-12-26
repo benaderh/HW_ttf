@@ -308,8 +308,41 @@ object MushafRepository {
         val targetChar: Char,
         val prevChar: Char,
         val nextIsEnd: Boolean,
+        val oldCode: Char,
+        val nextWordFirstLetter: Char,
         val newCode: Char
     )
+
+    fun firstBaseLetterOf(word: String?): Char {
+        if (word.isNullOrEmpty()) return '\u0000'
+        for (ch in word) {
+            if (!MushafTajweed.isCombiningMark(ch) && !isTrailingNonWordChar(ch)) {
+                return ch
+            }
+        }
+        return '\u0000'
+    }
+
+    private fun nextWordFirstBaseLetter(riwaya: String, p: Int, li: Int, wi: Int, wordsOnLine: List<String>): Char {
+        if (wi + 1 < wordsOnLine.size) {
+            val next = firstBaseLetterOf(wordsOnLine[wi + 1])
+            if (next != '\u0000') return next
+        }
+        val pLines = getPageLines(riwaya, p)
+        if (li + 1 < pLines.size && pLines[li + 1].type != "s") {
+            val normNext = MushafTajweed.normalizeText(pLines[li + 1].text, pLines[li + 1].spec, riwaya)
+            return firstBaseLetterOf(normNext.text.split(" ").firstOrNull())
+        }
+        if (p + 1 <= 604) {
+            val npLines = getPageLines(riwaya, p + 1)
+            val firstLine = npLines.firstOrNull { it.type != "s" }
+            if (firstLine != null) {
+                val normNext = MushafTajweed.normalizeText(firstLine.text, firstLine.spec, riwaya)
+                return firstBaseLetterOf(normNext.text.split(" ").firstOrNull())
+            }
+        }
+        return '\u0000'
+    }
 
     private fun hasFollowingBaseLetter(word: String, idx: Int): Boolean {
         for (k in (idx + 1) until word.length) {
@@ -319,6 +352,12 @@ object MushafRepository {
             }
         }
         return false
+    }
+
+    fun getNextWordFirstLetter(riwaya: String, page: Int, lineIdx: Int, wordIdx: Int): Char {
+        val line = getPageLines(riwaya, page).getOrNull(lineIdx) ?: return '\u0000'
+        val norm = MushafTajweed.normalizeText(line.text, line.spec, riwaya)
+        return nextWordFirstBaseLetter(riwaya, page, lineIdx, wordIdx, norm.text.split(" "))
     }
 
     fun applyColorRulesForward(
@@ -365,13 +404,23 @@ object MushafRepository {
                     } else {
                         baseSpec.padEnd(curWord.length, '.').toCharArray()
                     }
+                    var nextLetter: Char? = null
                     var changed = false
                     for (ci in curWord.indices) {
                         val ch = curWord[ci]
                         val prev = if (ci > 0) curWord[ci - 1] else '\u0000'
                         val isEnd = !hasFollowingBaseLetter(curWord, ci)
+                        val curCode = if (specArr[ci] == '0') '.' else specArr[ci]
                         for (rule in rules) {
                             if (ch == rule.targetChar && prev == rule.prevChar && isEnd == rule.nextIsEnd) {
+                                val expectedOld = if (rule.oldCode == '0') '.' else rule.oldCode
+                                if (curCode != expectedOld) continue
+                                if (rule.nextIsEnd && rule.nextWordFirstLetter != '\u0000') {
+                                    if (nextLetter == null) {
+                                        nextLetter = nextWordFirstBaseLetter(riwaya, p, li, wi, words)
+                                    }
+                                    if (nextLetter != rule.nextWordFirstLetter) continue
+                                }
                                 if (specArr[ci] != rule.newCode) {
                                     specArr[ci] = rule.newCode
                                     changed = true

@@ -124,6 +124,7 @@ object WordEditorDialog {
         val baseLen = curWord.length
         val rawSpec = hit.wSpec ?: ".".repeat(baseLen)
         var curSpec = if (rawSpec.length >= baseLen) rawSpec.substring(0, baseLen) else rawSpec.padEnd(baseLen, '.')
+        val origSpec = curSpec
         var curDx = hit.dx?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
         var curDy = hit.dy?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
         var selectedIdx = 0
@@ -478,6 +479,7 @@ object WordEditorDialog {
                     applyForward = !chkRuleForward.isChecked
                 )
                 if (chkRuleForward.isChecked && editedColorIndices.isNotEmpty()) {
+                    val nextLetter = MushafRepository.getNextWordFirstLetter(riwaya, page, hit.lineIdx, hit.wordIdx)
                     val rules = ArrayList<MushafRepository.ColorRule>()
                     for (ci in editedColorIndices) {
                         if (ci in curWord.indices && ci in curSpec.indices) {
@@ -491,11 +493,14 @@ object WordEditorDialog {
                                     break
                                 }
                             }
+                            val oldC = origSpec.getOrElse(ci) { '.' }
                             rules.add(
                                 MushafRepository.ColorRule(
                                     targetChar = ch,
                                     prevChar = prev,
                                     nextIsEnd = !hasFollow,
+                                    oldCode = oldC,
+                                    nextWordFirstLetter = if (!hasFollow) nextLetter else '\u0000',
                                     newCode = curSpec[ci]
                                 )
                             )
