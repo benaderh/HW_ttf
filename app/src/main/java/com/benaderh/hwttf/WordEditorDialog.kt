@@ -127,6 +127,7 @@ object WordEditorDialog {
         var curDx = hit.dx?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
         var curDy = hit.dy?.let { IntArray(baseLen) { idx -> if (idx < it.size) it[idx] else 0 } } ?: IntArray(baseLen)
         var selectedIdx = 0
+        val editedColorIndices = HashSet<Int>()
 
         val density = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
@@ -314,6 +315,7 @@ object WordEditorDialog {
                         val ch = curWord[selectedIdx]
                         arr[selectedIdx] = if (opt.code == '.' && MushafTajweed.isCombiningMark(ch)) '0' else opt.code
                         curSpec = String(arr)
+                        editedColorIndices.add(selectedIdx)
                         refreshUI()
                     }
                 }
@@ -445,6 +447,15 @@ object WordEditorDialog {
 
         refreshUI()
 
+        val chkRuleForward = android.widget.CheckBox(context).apply {
+            text = "تطبيق قاعدة الأحكام (نفس الحرف وسياقه) على بقية الصفحات"
+            textSize = 12f
+            isChecked = true
+            setTextColor(if (darkMode) Color.LTGRAY else Color.DKGRAY)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        }
+        root.addView(chkRuleForward)
+
         val scrollWrapper = ScrollView(context).apply {
             addView(root)
         }
@@ -453,7 +464,7 @@ object WordEditorDialog {
             .setTitle("تعديل الكلمة — ص $page")
             .setView(scrollWrapper)
             .setPositiveButton("حفظ وتطبيق من ص $page ← 604") { _, _ ->
-                val count = MushafRepository.saveWordOverride(
+                var count = MushafRepository.saveWordOverride(
                     context = context,
                     riwaya = riwaya,
                     fromPage = page,
@@ -464,9 +475,59 @@ object WordEditorDialog {
                     newSpec = curSpec,
                     newDx = curDx,
                     newDy = curDy,
-                    applyForward = true
+                    applyForward = !chkRuleForward.isChecked
                 )
-                Toast.makeText(context, "تم الحفظ وتطبيق التعديل على $count كلمة (ص $page ← 604)", Toast.LENGTH_LONG).show()
+                if (chkRuleForward.isChecked && editedColorIndices.isNotEmpty()) {
+                    val rules = ArrayList<MushafRepository.ColorRule>()
+                    for (ci in editedColorIndices) {
+                        if (ci in curWord.indices && ci in curSpec.indices) {
+                            val ch = curWord[ci]
+                            val prev = if (ci > 0) curWord[ci - 1] else '\u0000'
+                            var hasFollow = false
+                            for (k in (ci + 1) until curWord.length) {
+                                val nk = curWord[k]
+                                if (!MushafTajweed.isCombiningMark(nk) && nk !in '\u06D6'..'\u06DC' && nk != '\u2002') {
+                                    hasFollow = true
+                                    break
+                                }
+                            }
+                            rules.add(
+                                MushafRepository.ColorRule(
+                                    targetChar = ch,
+                                    prevChar = prev,
+                                    nextIsEnd = !hasFollow,
+                                    newCode = curSpec[ci]
+                                )
+                            )
+                        }
+                    }
+                    count += MushafRepository.applyColorRulesForward(
+                        context = context,
+                        riwaya = riwaya,
+                        fromPage = page,
+                        fromLineIdx = hit.lineIdx,
+                        fromWordIdx = hit.wordIdx,
+                        rules = rules
+                    )
+                    Toast.makeText(context, "تم الحفظ وتطبيق قاعدة الأحكام على $count موضع (ص $page ← 604)", Toast.LENGTH_LONG).show()
+                } else {
+                    if (chkRuleForward.isChecked) {
+                        count = MushafRepository.saveWordOverride(
+                            context = context,
+                            riwaya = riwaya,
+                            fromPage = page,
+                            fromLineIdx = hit.lineIdx,
+                            fromWordIdx = hit.wordIdx,
+                            origWordCore = hit.word,
+                            newText = curWord,
+                            newSpec = curSpec,
+                            newDx = curDx,
+                            newDy = curDy,
+                            applyForward = true
+                        )
+                    }
+                    Toast.makeText(context, "تم الحفظ وتطبيق التعديل على $count كلمة (ص $page ← 604)", Toast.LENGTH_LONG).show()
+                }
                 onSaved()
             }
             .setNeutralButton("حفظ لهذه الكلمة فقط") { _, _ ->

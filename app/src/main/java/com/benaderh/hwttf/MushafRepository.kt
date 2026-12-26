@@ -304,6 +304,92 @@ object MushafRepository {
         return count
     }
 
+    data class ColorRule(
+        val targetChar: Char,
+        val prevChar: Char,
+        val nextIsEnd: Boolean,
+        val newCode: Char
+    )
+
+    private fun hasFollowingBaseLetter(word: String, idx: Int): Boolean {
+        for (k in (idx + 1) until word.length) {
+            val ch = word[k]
+            if (!MushafTajweed.isCombiningMark(ch) && !isTrailingNonWordChar(ch)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun applyColorRulesForward(
+        context: Context,
+        riwaya: String,
+        fromPage: Int,
+        fromLineIdx: Int,
+        fromWordIdx: Int,
+        rules: List<ColorRule>
+    ): Int {
+        if (rules.isEmpty()) return 0
+        var updatedWords = 0
+        for (p in fromPage..604) {
+            val pLines = getPageLines(riwaya, p)
+            for (li in pLines.indices) {
+                val line = pLines[li]
+                if (line.type == "s") continue
+                val norm = MushafTajweed.normalizeText(line.text, line.spec, riwaya)
+                val words = norm.text.split(" ")
+                val rawSpecs = if (norm.spec != null) {
+                    val list = ArrayList<String>(words.size)
+                    var start = 0
+                    for (i in norm.text.indices) {
+                        if (norm.text[i] == ' ') {
+                            list.add(if (start < norm.spec.length) norm.spec.substring(start, minOf(i, norm.spec.length)) else "")
+                            start = i + 1
+                        }
+                    }
+                    list.add(if (start < norm.spec.length) norm.spec.substring(start, minOf(norm.text.length, norm.spec.length)) else "")
+                    list
+                } else null
+
+                for (wi in words.indices) {
+                    if (p == fromPage && (li < fromLineIdx || (li == fromLineIdx && wi <= fromWordIdx))) {
+                        continue
+                    }
+                    val k = overrideKey(riwaya, p, li, wi)
+                    val existing = overrides[k]
+                    val curWord = existing?.text ?: words[wi]
+                    if (curWord.isEmpty()) continue
+                    val baseSpec = existing?.spec ?: rawSpecs?.getOrNull(wi) ?: ".".repeat(curWord.length)
+                    val specArr = if (baseSpec.length >= curWord.length) {
+                        baseSpec.substring(0, curWord.length).toCharArray()
+                    } else {
+                        baseSpec.padEnd(curWord.length, '.').toCharArray()
+                    }
+                    var changed = false
+                    for (ci in curWord.indices) {
+                        val ch = curWord[ci]
+                        val prev = if (ci > 0) curWord[ci - 1] else '\u0000'
+                        val isEnd = !hasFollowingBaseLetter(curWord, ci)
+                        for (rule in rules) {
+                            if (ch == rule.targetChar && prev == rule.prevChar && isEnd == rule.nextIsEnd) {
+                                if (specArr[ci] != rule.newCode) {
+                                    specArr[ci] = rule.newCode
+                                    changed = true
+                                }
+                            }
+                        }
+                    }
+                    if (changed) {
+                        overrides[k] = WordOverride(curWord, String(specArr), existing?.dx, existing?.dy)
+                        updatedWords++
+                    }
+                }
+            }
+        }
+        if (updatedWords > 0) persistOverrides(context)
+        return updatedWords
+    }
+
     fun clearWordOverride(context: Context, riwaya: String, page: Int, lineIdx: Int, wordIdx: Int) {
         overrides.remove(overrideKey(riwaya, page, lineIdx, wordIdx))
         persistOverrides(context)
