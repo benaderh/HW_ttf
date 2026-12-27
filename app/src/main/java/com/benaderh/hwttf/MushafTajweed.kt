@@ -333,7 +333,8 @@ object MushafTajweed {
                 var hasFollowingLetter = false
                 for (k in (effIdx + 1) until word.length) {
                     val nk = word[k]
-                    if (!isCombining(nk) && nk !in '\u06D6'..'\u06DC' && nk != '\u2002') {
+                    if (nk == ' ' || nk == '\u202F' || nk == '\u2002' || nk in '\u0660'..'\u0669') break
+                    if (nk.code in 0x0621..0x064A || nk == '\u0671' || nk == '\u06D2') {
                         hasFollowingLetter = true
                         break
                     }
