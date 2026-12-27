@@ -15,6 +15,7 @@ import androidx.viewpager2.widget.ViewPager2
 class MainActivity : AppCompatActivity() {
 
     private lateinit var viewPager: ViewPager2
+    private lateinit var landscapeRecycler: RecyclerView
     private lateinit var btnRiwaya: Button
     private lateinit var btnTajweed: Button
     private lateinit var btnTheme: Button
@@ -22,6 +23,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSura: Button
     private lateinit var topToolbar: View
     private lateinit var adapter: MushafPagerAdapter
+    private lateinit var landscapeAdapter: MushafPagerAdapter
+    private lateinit var landscapeManager: androidx.recyclerview.widget.LinearLayoutManager
+    private var isLandscape = false
 
     private var riwaya = "warsh"
     private var tajweed = true
@@ -42,6 +46,7 @@ class MainActivity : AppCompatActivity() {
         currentPage = prefs.getInt("page", 1).coerceIn(1, 604)
 
         viewPager = findViewById(R.id.viewPager)
+        landscapeRecycler = findViewById(R.id.landscapeRecycler)
         btnRiwaya = findViewById(R.id.btnRiwaya)
         btnTajweed = findViewById(R.id.btnTajweed)
         btnTheme = findViewById(R.id.btnTheme)
@@ -49,43 +54,60 @@ class MainActivity : AppCompatActivity() {
         btnSura = findViewById(R.id.btnSura)
         topToolbar = findViewById(R.id.topToolbar)
 
-        adapter = MushafPagerAdapter()
-        viewPager.orientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            ViewPager2.ORIENTATION_VERTICAL
-        } else {
-            ViewPager2.ORIENTATION_HORIZONTAL
-        }
+        adapter = MushafPagerAdapter(forLandscape = false)
+        landscapeAdapter = MushafPagerAdapter(forLandscape = true)
+        viewPager.orientation = ViewPager2.ORIENTATION_HORIZONTAL
         viewPager.adapter = adapter
         viewPager.offscreenPageLimit = 1
         viewPager.setCurrentItem(currentPage - 1, false)
 
+        landscapeManager = androidx.recyclerview.widget.LinearLayoutManager(this, RecyclerView.VERTICAL, false)
+        landscapeRecycler.layoutManager = landscapeManager
+        landscapeRecycler.adapter = landscapeAdapter
+        landscapeRecycler.setHasFixedSize(false)
+        landscapeRecycler.setItemViewCacheSize(2)
+        landscapeRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (!isLandscape) return
+                val pos = landscapeManager.findFirstVisibleItemPosition()
+                if (pos in 0..603 && pos + 1 != currentPage) {
+                    currentPage = pos + 1
+                    saveState()
+                    updateButtons()
+                }
+            }
+        })
+
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
+                if (isLandscape) return
                 currentPage = position + 1
                 saveState()
                 updateButtons()
             }
         })
 
+        applyOrientationLayout(resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+
         btnRiwaya.setOnClickListener {
             riwaya = if (riwaya == "warsh") "hafs" else "warsh"
             saveState()
             updateButtons()
-            adapter.notifyDataSetChanged()
+            refreshAllPages()
         }
 
         btnTajweed.setOnClickListener {
             tajweed = !tajweed
             saveState()
             updateButtons()
-            adapter.notifyDataSetChanged()
+            refreshAllPages()
         }
 
         btnTheme.setOnClickListener {
             darkMode = !darkMode
             saveState()
             updateButtons()
-            adapter.notifyDataSetChanged()
+            refreshAllPages()
         }
 
         btnPage.setOnClickListener { showGoToPageDialog() }
@@ -107,11 +129,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyOrientationLayout(landscape: Boolean) {
+        isLandscape = landscape
+        if (landscape) {
+            viewPager.visibility = View.GONE
+            landscapeRecycler.visibility = View.VISIBLE
+            landscapeManager.scrollToPositionWithOffset(currentPage - 1, 0)
+        } else {
+            landscapeRecycler.visibility = View.GONE
+            viewPager.visibility = View.VISIBLE
+            viewPager.setCurrentItem(currentPage - 1, false)
+        }
+    }
+
+    private fun goToPage(pageNum: Int) {
+        val p = pageNum.coerceIn(1, 604)
+        currentPage = p
+        saveState()
+        updateButtons()
+        if (isLandscape) {
+            landscapeManager.scrollToPositionWithOffset(p - 1, 0)
+        } else {
+            viewPager.setCurrentItem(p - 1, false)
+        }
+    }
+
+    private fun refreshAllPages() {
+        adapter.notifyDataSetChanged()
+        landscapeAdapter.notifyDataSetChanged()
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        val isLand = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        viewPager.orientation = if (isLand) ViewPager2.ORIENTATION_VERTICAL else ViewPager2.ORIENTATION_HORIZONTAL
-        adapter.notifyDataSetChanged()
+        applyOrientationLayout(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+        refreshAllPages()
     }
 
     private fun showEditsBackupDialog() {
@@ -150,7 +201,7 @@ class MainActivity : AppCompatActivity() {
                             .setPositiveButton("استيراد") { _, _ ->
                                 try {
                                     val n = MushafRepository.importOverridesJson(this, input.text.toString())
-                                    adapter.notifyDataSetChanged()
+                                    refreshAllPages()
                                     android.widget.Toast.makeText(this, "تم استيراد $n تعديل بنجاح", android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     android.widget.Toast.makeText(this, "صيغة JSON غير صالحة", android.widget.Toast.LENGTH_SHORT).show()
@@ -192,7 +243,7 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("انتقال") { _, _ ->
                 val p = input.text.toString().toIntOrNull()?.coerceIn(1, 604) ?: currentPage
-                viewPager.setCurrentItem(p - 1, false)
+                goToPage(p)
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -205,22 +256,22 @@ class MainActivity : AppCompatActivity() {
             .setTitle("فهرس السور")
             .setItems(labels) { _, which ->
                 val targetPage = suras[which].page.coerceIn(1, 604)
-                viewPager.setCurrentItem(targetPage - 1, false)
+                goToPage(targetPage)
             }
             .show()
     }
 
-    inner class MushafPagerAdapter : RecyclerView.Adapter<MushafPagerAdapter.PageHolder>() {
+    inner class MushafPagerAdapter(private val forLandscape: Boolean) : RecyclerView.Adapter<MushafPagerAdapter.PageHolder>() {
         inner class PageHolder(
-            val scrollView: androidx.core.widget.NestedScrollView,
+            val container: View,
             val pageView: MushafPageView
-        ) : RecyclerView.ViewHolder(scrollView)
+        ) : RecyclerView.ViewHolder(container)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
             val pv = MushafPageView(parent.context).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    if (forLandscape) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 setOnClickListener {
                     topToolbar.visibility = if (topToolbar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -235,15 +286,15 @@ class MainActivity : AppCompatActivity() {
                         darkMode = darkMode,
                         hit = hit,
                         onPageChanged = { newPage ->
-                            currentPage = newPage
-                            viewPager.setCurrentItem(newPage - 1, false)
-                            saveState()
-                            updateButtons()
+                            goToPage(newPage)
                         }
                     ) {
-                        adapter.notifyDataSetChanged()
+                        refreshAllPages()
                     }
                 }
+            }
+            if (forLandscape) {
+                return PageHolder(pv, pv)
             }
             val sv = androidx.core.widget.NestedScrollView(parent.context).apply {
                 layoutParams = ViewGroup.LayoutParams(
@@ -261,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             holder.pageView.tajweed = tajweed
             holder.pageView.darkMode = darkMode
             holder.pageView.page = position + 1
-            holder.scrollView.scrollTo(0, 0)
+            (holder.container as? androidx.core.widget.NestedScrollView)?.scrollTo(0, 0)
         }
 
         override fun getItemCount(): Int = 604

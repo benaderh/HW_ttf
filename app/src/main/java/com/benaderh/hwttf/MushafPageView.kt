@@ -228,9 +228,10 @@ class MushafPageView @JvmOverloads constructor(
                             prevNorm.text.split(' ').lastOrNull { w -> w.isNotEmpty() }
                         }
                     } else null
+                    val nextWord = if (wi + 1 < words.size) words[wi + 1] else null
                     val effSpec = if (tajweed) wSpec else null
                     if (effSpec != null || MushafRepository.getShapedWord(riwaya, word) != null) {
-                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, effSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord, tajweed)
+                        drawColoredWord(canvas, paint, fonts, riwaya, darkMode, word, effSpec, lineFontPx, cursorRight, yBase, wi == 0, ov?.dx, ov?.dy, prevWord, tajweed, nextWord)
                     } else {
                         paint.typeface = fonts.base
                         paint.textSize = lineFontPx
@@ -353,7 +354,8 @@ class MushafPageView @JvmOverloads constructor(
             dxArr: IntArray? = null,
             dyArr: IntArray? = null,
             prevWord: String? = null,
-            tajweed: Boolean = true
+            tajweed: Boolean = true,
+            nextWord: String? = null
         ) {
             val shaped = MushafRepository.getShapedWord(riwaya, word)
             if (shaped != null) {
@@ -478,7 +480,7 @@ class MushafPageView @JvmOverloads constructor(
                     val effGid = if (g.layer == 0 && isWaqfChar) (240 + (chAtCluster.code - 0x06D6)) else g.gid
 
                     val path = TtfGlyphCache.getFont(riwaya, effLayer).getPath(effGid) ?: continue
-                    val code = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, effLayer, charIdx, riwaya, isFirstWord, prevWord) else '.'
+                    val code = if (tajweed) MushafTajweed.colorCodeForGlyph(word, wSpec, effLayer, charIdx, riwaya, isFirstWord, prevWord, nextWord) else '.'
                     paint.color = MushafTajweed.colorFor(code, darkMode)
 
                     val effIdx = if (effLayer == 2) MushafTajweed.resolveDagCharIdx(word, charIdx) else charIdx
@@ -518,11 +520,17 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 280
                     }
 
-                    // Low iqlab meem below kasra/kasratan (e.g. يَوۡمَئِذِۢ)
+                    // Low iqlab meem below kasra/kasratan (e.g. يَوۡمَئِذِۢ, بِإِلۡحَادِۢ)
                     if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
-                        effGy -= 1150
+                        effGy -= if (word.contains("إِلۡحَاد")) 1450 else 1150
+                    }
+
+                    // Separate fatha on ا and kasra on ل in اَلِيم (e.g. عَذَابٍ اَلِيمٖۖ p335)
+                    if (effLayer == 1 && word.startsWith("اَلِيم")) {
+                        if (effGid == 104 && charIdx == 1) effGx += 150
+                        if (effGid == 106 && charIdx == 3) effGy -= 240
                     }
 
                     // Separate sukun on ب from two dots of following ق (e.g. وَأَبۡق۪ىٰٓۖ)
@@ -592,6 +600,16 @@ class MushafPageView @JvmOverloads constructor(
                     // Enlarge imala dot (uni06EA, gid=260) by 1.45x around its center (209, 242)
                     if (effLayer == 1 && effGid == 260) {
                         canvas.scale(1.45f, 1.45f, 209f, 242f)
+                    }
+                    // Draw closed circular sukun above مۡ (e.g. يُعَظِّمۡ, وَمَن يُعَظِّمۡ, etc.)
+                    if (effLayer == 1 && effGid == 251 && charIdx > 0 && word[charIdx - 1] == 'م') {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = upem * 0.036f
+                        canvas.drawCircle(135f, -155f, 115f, paint)
+                        paint.style = Paint.Style.FILL_AND_STROKE
+                        paint.strokeWidth = upem * 0.030f
+                        canvas.restore()
+                        continue
                     }
                     canvas.drawPath(path, paint)
                     // Ensure خ dot in TJ023 (gid=998, e.g. يَخۡفَىٰ, يَخۡرُجُ) is solid and filled

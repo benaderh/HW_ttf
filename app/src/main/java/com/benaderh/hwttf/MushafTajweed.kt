@@ -185,7 +185,8 @@ object MushafTajweed {
         charIdx: Int,
         riwaya: String,
         isFirstWordInLine: Boolean,
-        prevWord: String? = null
+        prevWord: String? = null,
+        nextWord: String? = null
     ): Char {
         if (charIdx < 0 || charIdx >= word.length) return '.'
         val raw = if (spec != null && charIdx < spec.length) spec[charIdx] else '.'
@@ -195,19 +196,32 @@ object MushafTajweed {
             var code = getEffectiveCode(word, spec, charIdx, "nd")
             val ch = word[charIdx]
 
-            // 1. Iqlab noon (ن followed by ۢ \u06E2 or \u065C) is silent/gray ('l')
+            // 1. Iqlab noon (ن followed by ۢ \u06E2 or \u065C) or final bare/sakin noon before idgham (مِن نِّعۡمَةٖ, مِن نَّارٖ) is gray ('l')
             if (ch == 'ن') {
                 val lim = minOf(word.length, charIdx + 5)
                 var hasIqlab = false
+                var hasFollowingLetter = false
                 for (k in (charIdx + 1) until lim) {
                     val mk = word[k]
                     if (mk == '\u06E2' || mk == '\u065C') {
                         hasIqlab = true
                         break
                     }
-                    if (!isCombining(mk)) break
+                    if (!isCombining(mk)) {
+                        hasFollowingLetter = true
+                        break
+                    }
                 }
                 if (hasIqlab) return 'l'
+                if (!hasFollowingLetter && !nextWord.isNullOrEmpty()) {
+                    val firstNext = nextWord[0]
+                    if (firstNext in charArrayOf('ن', 'م', 'ي', 'و', 'ر', 'ل') &&
+                        (code == '.' || code == 'n')
+                    ) {
+                        val hasShadda = nextWord.length > 1 && (nextWord[1] == '\u0651' || (nextWord.length > 2 && nextWord[2] == '\u0651'))
+                        if (hasShadda) return 'l'
+                    }
+                }
             }
 
             // 2. Allah middle lam: enforce tarqiq (black '.') if preceded by kasra/ya (e.g. لِلَّهِ, بِسۡمِ ٱللَّهِ)
@@ -229,12 +243,13 @@ object MushafTajweed {
                 }
             }
 
-            // 4. Warsh وَاسۡتَكۡبَرَ / وَٱسۡتَ...: hamzat wasl after وَ/فَ is gray ('s')
+            // 4. Warsh hamzat wasl after وَ/فَ/بِ (e.g. وَاسۡتَكۡبَرَ, وَاتَّق۪ىٰ, بِاسۡمِ): gray ('s')
             if (riwaya == "warsh" && (ch == 'ا' || ch == 'ٱ') && code == '.' && charIdx == 2 &&
-                (word[0] == 'و' || word[0] == 'ف') && word[1] == '\u064E' &&
-                charIdx + 2 < word.length && word[charIdx + 2] == '\u06E1'
+                (word[0] == 'و' || word[0] == 'ف' || word[0] == 'ب') &&
+                (word[1] == '\u064E' || word[1] == '\u0650')
             ) {
-                return 's'
+                val hasNextSukunOrShadda = (charIdx + 2 < word.length && (word[charIdx + 2] == '\u06E1' || word[charIdx + 2] == '\u0651'))
+                if (hasNextSukunOrShadda) return 's'
             }
 
             // 5. Warsh badal madd (ءَا as in ءَانِيَةٍ, ءَامَنَ, ءَايَٰت, and naql اٰ as in اٰنِيَةٖۖ): orange ('3')
@@ -268,10 +283,10 @@ object MushafTajweed {
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
                 if (prevCtx.contains('ص') && nextCtx.contains("وٰ")) code = 't'
             }
-            if (riwaya == "warsh" && ch == '\u06D2' && code == '.') {
+            if (riwaya == "warsh" && (ch == '\u06D2' || ch == 'ي') && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 3), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
-                if (prevCtx.contains('ش') && nextCtx.contains('ء')) code = '3'
+                if (prevCtx.contains('ش') && (nextCtx.contains('ء') || nextCtx.contains('\u0640') || nextCtx.contains('\u0654'))) code = '3'
             }
             if (riwaya == "warsh" && ch == 'ا' && code == 's') {
                 val nextEnd = minOf(word.length, charIdx + 4)
@@ -299,13 +314,14 @@ object MushafTajweed {
             if (effRaw == '0') return '.'
             val ch = word[effIdx]
             // Dagger alif (\u0670) directly over alif maqsura (\u0649):
-            // - Keep its actual madd/tajweed color from spec ('2', '3', '4', '5', '6') — e.g. p595 Surah Al-Layl!
-            // - If followed by maddah (\u0653) and spec is '.', default to '4' (e.g. ٱسۡتَوَىٰٓ)
-            // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3') if spec is '.'
+            // - With madd ('4', '5', '6') or followed by maddah (\u0653) (e.g. ٱسۡتَوَىٰٓ), keep its madd color
+            // - End-of-word ىٰ without madd (Surah Al-Layl: يَغۡش۪ىٰ, تَجَلّ۪ىٰ, لَشَتّ۪ىٰ, فَهَد۪ىٰ, فَسَوّ۪ىٰ) is black ('.')
+            // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3')
             if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
                 val hasMaddah = (effIdx + 1 < word.length && word[effIdx + 1] == '\u0653')
-                if (effRaw != '.') return effRaw
-                if (hasMaddah) return '4'
+                if (effRaw in charArrayOf('4', '5', '6') || hasMaddah) {
+                    return if (effRaw != '.') effRaw else '4'
+                }
                 var hasFollowingLetter = false
                 for (k in (effIdx + 1) until word.length) {
                     val nk = word[k]
