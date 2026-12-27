@@ -278,8 +278,8 @@ object MushafTajweed {
                 return '3'
             }
 
-            // 7. Warsh أَدۡر۪ىٰكَ (Al-Qadr p598 & everywhere): ر with imala before ىٰ is gray ('l') matching WI
-            if (riwaya == "warsh" && ch == 'ر' && word.contains("أَدۡر۪ىٰ")) {
+            // 7. Warsh أَدۡر۪ىٰكَ (Al-Qadr p598 & everywhere): the tooth/نبرة (ى) between ر and ك is gray ('l'), NOT ر
+            if (riwaya == "warsh" && ch == '\u0649' && word.contains("أَدۡر۪ىٰ")) {
                 return 'l'
             }
 
