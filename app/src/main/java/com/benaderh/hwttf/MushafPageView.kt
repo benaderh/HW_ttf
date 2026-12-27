@@ -612,8 +612,9 @@ class MushafPageView @JvmOverloads constructor(
                     if (effLayer == 1 && effGid == 260) {
                         canvas.scale(1.45f, 1.45f, 209f, 242f)
                     }
-                    // Draw closed circular sukun above مۡ (exact uni06E1 bounds: x=27..414, y=2..340 -> center (220, -171))
-                    if (effLayer == 1 && effGid == 251 && charIdx > 0 && word[charIdx - 1] == 'م') {
+                    // Draw closed circular sukun above all Warsh sukuns (e.g. وَمَنۡ p335) and Hafs مۡ
+                    // Exact uni06E1 bounds: x=27..414, y=2..340 -> center (220, -171)
+                    if (effLayer == 1 && effGid == 251 && (riwaya == "warsh" || (charIdx > 0 && word[charIdx - 1] == 'م'))) {
                         paint.style = Paint.Style.STROKE
                         paint.strokeWidth = upem * 0.036f
                         canvas.drawCircle(220f, -171f, 110f, paint)
