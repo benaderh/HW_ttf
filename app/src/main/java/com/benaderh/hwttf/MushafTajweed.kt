@@ -247,9 +247,15 @@ object MushafTajweed {
             if (riwaya == "warsh" && ch == 'ا' && charIdx == 0 && word.length > 1 && word[1] == '\u0670' && code == '.') {
                 return '3'
             }
-            // Warsh اُ۬لُاول۪ىٰ / الُاولَىٰ: و is orange ('3')
-            if (riwaya == "warsh" && ch == 'و' && word.contains("لُاول") && code == '.') {
+            // Warsh اُ۬لُاول۪ىٰ / وَالُاول۪ىٰ / الُاولَىٰ: ONLY the badal و (after لُا, NOT conjunction وَ at index 0!) is orange ('3')
+            if (riwaya == "warsh" && ch == 'و' && charIdx >= 4 && word.contains("لُاول") && code == '.') {
                 return '3'
+            }
+            // Warsh badal alif in لَلَاخِرَة / الَاخِرَة / بِالَاخِرَة (alif after لَ)
+            if (riwaya == "warsh" && ch == 'ا' && charIdx >= 2 && word.contains("لَاخِر") && code == '.') {
+                var prevL = charIdx - 1
+                while (prevL >= 0 && isCombining(word[prevL])) prevL--
+                if (prevL >= 0 && word[prevL] == 'ل') return '3'
             }
 
             // 6. لِأٓ... (e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): madd/alif is badal orange ('3')
@@ -293,14 +299,13 @@ object MushafTajweed {
             if (effRaw == '0') return '.'
             val ch = word[effIdx]
             // Dagger alif (\u0670) directly over alif maqsura (\u0649):
-            // - If it carries madd ('4', '5', '6') or is followed by maddah (\u0653) (e.g. ٱسۡتَوَىٰٓ), keep its madd color!
-            // - End-of-word ىٰ without madd (سَوّ۪ىٰ, فَهَد۪ىٰ, أَحۡو۪ىٰ) is black ('.')
-            // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3')
+            // - Keep its actual madd/tajweed color from spec ('2', '3', '4', '5', '6') — e.g. p595 Surah Al-Layl!
+            // - If followed by maddah (\u0653) and spec is '.', default to '4' (e.g. ٱسۡتَوَىٰٓ)
+            // - Mid-word ىٰ followed by another letter (أَدۡر۪ىٰكَ) is orange ('3') if spec is '.'
             if (ch == '\u0670' && effIdx > 0 && word[effIdx - 1] == '\u0649') {
                 val hasMaddah = (effIdx + 1 < word.length && word[effIdx + 1] == '\u0653')
-                if (effRaw in charArrayOf('4', '5', '6') || hasMaddah) {
-                    return if (effRaw != '.') effRaw else '4'
-                }
+                if (effRaw != '.') return effRaw
+                if (hasMaddah) return '4'
                 var hasFollowingLetter = false
                 for (k in (effIdx + 1) until word.length) {
                     val nk = word[k]

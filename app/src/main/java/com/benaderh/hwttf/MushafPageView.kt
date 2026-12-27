@@ -551,6 +551,11 @@ class MushafPageView @JvmOverloads constructor(
                         effGy += 220
                     }
 
+                    // Lower imala dot (uni06EA, gid=260) slightly beneath the letter
+                    if (effLayer == 1 && effGid == 260) {
+                        effGy -= 110
+                    }
+
                     val xPos = wordLeft + effGx * scale + ox
                     val yPos = yBase - effGy * scale + oy
 
