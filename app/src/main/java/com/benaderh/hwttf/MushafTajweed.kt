@@ -278,6 +278,11 @@ object MushafTajweed {
                 return '3'
             }
 
+            // 7. Warsh أَدۡر۪ىٰكَ (Al-Qadr p598 & everywhere): ر with imala before ىٰ is gray ('l') matching WI
+            if (riwaya == "warsh" && ch == 'ر' && word.contains("أَدۡر۪ىٰ")) {
+                return 'l'
+            }
+
             if (riwaya == "warsh" && ch == 'ل' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 4), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))

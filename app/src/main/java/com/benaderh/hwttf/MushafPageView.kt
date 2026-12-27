@@ -524,13 +524,24 @@ class MushafPageView @JvmOverloads constructor(
                     if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
-                        effGy -= if (word.contains("إِلۡحَاد")) 1450 else 1150
+                        if (word.contains("إِلۡحَاد")) {
+                            effGx += 140 // total +420 centered under د (149..725)
+                            effGy -= 1750 // local (829..1540) -> (-921..-210) well below د and kasra
+                        } else {
+                            effGy -= 1150
+                        }
                     }
 
                     // Separate fatha on ا and kasra on ل in اَلِيم (e.g. عَذَابٍ اَلِيمٖۖ p335)
                     if (effLayer == 1 && word.startsWith("اَلِيم")) {
-                        if (effGid == 104 && charIdx == 1) effGx += 150
-                        if (effGid == 106 && charIdx == 3) effGy -= 240
+                        if (effGid == 104 && charIdx == 1) {
+                            effGx += 200 // centered over ا (3215..3416)
+                            effGy += 60
+                        }
+                        if (effGid == 106 && charIdx == 3) {
+                            effGx += 200 // centered under ل (2795..3039)
+                            effGy -= 240 // clear below ي dots
+                        }
                     }
 
                     // Separate sukun on ب from two dots of following ق (e.g. وَأَبۡق۪ىٰٓۖ)
@@ -601,11 +612,11 @@ class MushafPageView @JvmOverloads constructor(
                     if (effLayer == 1 && effGid == 260) {
                         canvas.scale(1.45f, 1.45f, 209f, 242f)
                     }
-                    // Draw closed circular sukun above مۡ (e.g. يُعَظِّمۡ, وَمَن يُعَظِّمۡ, etc.)
+                    // Draw closed circular sukun above مۡ (exact uni06E1 bounds: x=27..414, y=2..340 -> center (220, -171))
                     if (effLayer == 1 && effGid == 251 && charIdx > 0 && word[charIdx - 1] == 'م') {
                         paint.style = Paint.Style.STROKE
                         paint.strokeWidth = upem * 0.036f
-                        canvas.drawCircle(135f, -155f, 115f, paint)
+                        canvas.drawCircle(220f, -171f, 110f, paint)
                         paint.style = Paint.Style.FILL_AND_STROKE
                         paint.strokeWidth = upem * 0.030f
                         canvas.restore()
