@@ -282,9 +282,28 @@ object MushafTajweed {
                 return '3'
             }
 
-            // 7. Warsh أَدۡر۪ىٰكَ (Al-Qadr p598 & everywhere): the tooth/نبرة (ى) between ر and ك is gray ('l'), NOT ر
-            if (riwaya == "warsh" && ch == '\u0649' && word.contains("أَدۡر۪ىٰ")) {
-                return 'l'
+            // 7. Mid-word alif maqsura (ى) carrying dagger alif (\u0670) (e.g. فَسَوَّىٰهُنَّ p5, أَدۡر۪ىٰكَ p598):
+            //    the carrier tooth (ى) is gray ('l') in both Hafs and Warsh.
+            if (ch == '\u0649' && charIdx + 1 < word.length && word[charIdx + 1] == '\u0670') {
+                var hasFollowingLetter = false
+                for (k in (charIdx + 2) until word.length) {
+                    val nk = word[k]
+                    if (nk == ' ' || nk == '\u202F' || nk == '\u2002' || nk in '\u0660'..'\u0669') break
+                    if (nk.code in 0x0621..0x064A || nk == '\u0671' || nk == '\u06D2') {
+                        hasFollowingLetter = true
+                        break
+                    }
+                }
+                if (hasFollowingLetter) return 'l'
+            }
+
+            // 8. Idgham mutajanisayn ذۡت / ذتّ (21 places in Hafs & 21 in Warsh, e.g. ٱتَّخَذۡتُمُ p8): ذ is silent gray ('l')
+            if (ch == 'ذ' && code == '.') {
+                var nextIdx = charIdx + 1
+                while (nextIdx < word.length && (word[nextIdx] == '\u06E1' || word[nextIdx] == '\u0652')) nextIdx++
+                if (nextIdx < word.length && word[nextIdx] == 'ت') {
+                    return 'l'
+                }
             }
 
             if (riwaya == "warsh" && ch == 'ل' && code == '.') {
