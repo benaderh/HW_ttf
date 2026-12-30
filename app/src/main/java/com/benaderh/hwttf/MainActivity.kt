@@ -167,13 +167,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showEditsBackupDialog() {
         val count = MushafRepository.getOverrideCount()
+        val flagCount = MushafRepository.getReviewFlagCount(this)
         val options = arrayOf(
             "نسخ التعديلات إلى الحافظة ($count كلمة)",
             "مشاركة ملف التعديلات (JSON)",
-            "استيراد تعديلات (لصق JSON)"
+            "استيراد تعديلات (لصق JSON)",
+            "🚩 نسخ علامات المراجعة ($flagCount علامة)",
+            "مسح علامات المراجعة ($flagCount)"
         )
         AlertDialog.Builder(this)
-            .setTitle("حفظ ونقل التعديلات ($count)")
+            .setTitle("حفظ ونقل التعديلات ($count) | 🚩 ($flagCount)")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
@@ -209,6 +212,20 @@ class MainActivity : AppCompatActivity() {
                             }
                             .setNegativeButton("إلغاء", null)
                             .show()
+                    }
+                    3 -> {
+                        val txt = MushafRepository.exportReviewFlagsText(this)
+                        if (txt.isEmpty()) {
+                            android.widget.Toast.makeText(this, "لا توجد علامات مراجعة", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            val cb = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cb.setPrimaryClip(android.content.ClipData.newPlainText("mushaf_review_flags", txt))
+                            android.widget.Toast.makeText(this, "تم نسخ $flagCount علامة إلى الحافظة", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    4 -> {
+                        MushafRepository.clearReviewFlags(this)
+                        android.widget.Toast.makeText(this, "تم مسح علامات المراجعة", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }

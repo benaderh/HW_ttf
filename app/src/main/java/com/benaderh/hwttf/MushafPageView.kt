@@ -629,6 +629,11 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 150
                     }
 
+                    // Shift fathatan (uni0657, gid=113, x=[-256..286]) right away from trailing alif (ا) across all 604 pages
+                    if (effLayer == 1 && effGid == 113 && charIdx + 1 < word.length && word[charIdx + 1] == 'ا') {
+                        effGx += 220
+                    }
+
                     // Separate kasra below ن from dots of following ي (e.g. عَنِيدٗا p575)
                     if (effLayer == 1 && chAtCluster == '\u0650' && charIdx > 0 && word[charIdx - 1] == 'ن') {
                         if (charIdx + 1 < word.length && word[charIdx + 1] == 'ي') {

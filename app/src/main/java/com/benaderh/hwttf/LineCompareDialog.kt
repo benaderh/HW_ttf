@@ -387,9 +387,10 @@ object LineCompareDialog {
         }
         val btnPrevLine = Button(context).apply { text = "سطر ▲"; textSize = 12f }
         val btnNextLine = Button(context).apply { text = "سطر ▼"; textSize = 12f }
+        val btnFlag = Button(context).apply { text = "🚩"; textSize = 12f }
         val btnEdit = Button(context).apply { text = "تعديل"; textSize = 12f }
         val btnClose = Button(context).apply { text = "✕"; textSize = 12f }
-        for (b in listOf(btnPrevLine, btnNextLine, btnEdit, btnClose)) {
+        for (b in listOf(btnPrevLine, btnNextLine, btnFlag, btnEdit, btnClose)) {
             b.setPadding(dp(2), dp(2), dp(2), dp(2))
             btnRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(dp(3), 0, dp(3), 0)
@@ -442,6 +443,19 @@ object LineCompareDialog {
             } else if (currentPage < 604) {
                 switchLine(currentPage + 1, 0)
             }
+        }
+        btnFlag.setOnClickListener {
+            val hit = lineView.getSelectedHit() ?: return@setOnClickListener
+            val reasons = arrayOf("لون", "موضع / تراكب", "سكون / علامة", "نقل كلمة / سطر", "حرف مفقود / شكل")
+            android.app.AlertDialog.Builder(context)
+                .setTitle("🚩 تعليم: ${hit.word} (ص$currentPage س${currentLineIdx + 1})")
+                .setItems(reasons) { _, which ->
+                    MushafRepository.addReviewFlag(context, riwaya, currentPage, currentLineIdx + 1, hit.wordIdx, hit.word, reasons[which])
+                    val total = MushafRepository.getReviewFlagCount(context)
+                    android.widget.Toast.makeText(context, "تم تعليم الكلمة ($total علامة)", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
         }
         btnEdit.setOnClickListener { lineView.getSelectedHit()?.let { openEditorFor(it) } }
         btnClose.setOnClickListener { dialog.dismiss() }

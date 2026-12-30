@@ -444,6 +444,72 @@ object MushafRepository {
         persistOverrides(context)
     }
 
+    // --- Quick Review Flags (mushaf_review_flags.json) ---
+    private const val FLAGS_FILE = "mushaf_review_flags.json"
+    private val reviewFlags = ArrayList<JSONObject>()
+    private var flagsLoaded = false
+
+    private fun ensureFlagsLoaded(context: Context) {
+        if (flagsLoaded) return
+        flagsLoaded = true
+        try {
+            val f = java.io.File(context.filesDir, FLAGS_FILE)
+            if (f.exists()) {
+                val arr = org.json.JSONArray(f.readText(Charsets.UTF_8))
+                for (i in 0 until arr.length()) reviewFlags.add(arr.getJSONObject(i))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistFlags(context: Context) {
+        try {
+            val arr = org.json.JSONArray()
+            for (obj in reviewFlags) arr.put(obj)
+            java.io.File(context.filesDir, FLAGS_FILE).writeText(arr.toString(), Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun addReviewFlag(context: Context, riwaya: String, page: Int, lineNum: Int, wordIdx: Int, word: String, note: String) {
+        ensureFlagsLoaded(context)
+        val obj = JSONObject()
+            .put("r", riwaya)
+            .put("p", page)
+            .put("l", lineNum)
+            .put("wi", wordIdx)
+            .put("w", word)
+            .put("n", note)
+        reviewFlags.add(obj)
+        persistFlags(context)
+    }
+
+    fun getReviewFlagCount(context: Context): Int {
+        ensureFlagsLoaded(context)
+        return reviewFlags.size
+    }
+
+    fun exportReviewFlagsText(context: Context): String {
+        ensureFlagsLoaded(context)
+        if (reviewFlags.isEmpty()) return ""
+        val sb = StringBuilder()
+        for ((idx, obj) in reviewFlags.withIndex()) {
+            val r = if (obj.optString("r") == "hafs") "حفص" else "ورش"
+            sb.append("${idx + 1}. [$r ص${obj.optInt("p")} س${obj.optInt("l")} ك${obj.optInt("wi") + 1}] ")
+            sb.append(obj.optString("w"))
+            sb.append(" — ")
+            sb.append(obj.optString("n"))
+            sb.append('\n')
+        }
+        return sb.toString().trim()
+    }
+
+    fun clearReviewFlags(context: Context) {
+        ensureFlagsLoaded(context)
+        reviewFlags.clear()
+        persistFlags(context)
+    }
+
     fun getPageLines(riwaya: String, page: Int): List<MushafLine> {
         return (if (riwaya == "hafs") hafsPages else warshPages)?.get(page) ?: emptyList()
     }
