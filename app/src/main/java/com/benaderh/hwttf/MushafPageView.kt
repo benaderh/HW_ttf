@@ -362,11 +362,27 @@ class MushafPageView @JvmOverloads constructor(
                 val font0 = TtfGlyphCache.getFont(riwaya, 0)
                 val upem = font0.unitsPerEm
                 val scale = fontPx / upem
-                val wordLeft = wordRight - shaped.totalAdv * scale
+                val bariyaYaIdx = if (riwaya == "warsh") word.indexOf("\u064A\u0653\u0654") else -1
+                val kashidaExtra = if (bariyaYaIdx >= 0) 670 else 0
+                val wordLeft = wordRight - (shaped.totalAdv + kashidaExtra) * scale
                 val stepPx = fontPx * 0.045f
 
                 paint.style = Paint.Style.FILL_AND_STROKE
                 paint.strokeWidth = upem * 0.030f
+
+                // Draw real kashida (tatweel, gid=90, adv=670) between يٓ and following letter (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598)
+                if (bariyaYaIdx >= 0) {
+                    val yaGlyph = shaped.glyphs.firstOrNull { it.layer == 0 && it.cluster == bariyaYaIdx }
+                    val tatweelPath = font0.getPath(90)
+                    if (yaGlyph != null && tatweelPath != null) {
+                        paint.color = MushafTajweed.colorFor('.', darkMode)
+                        canvas.save()
+                        canvas.translate(wordLeft + (yaGlyph.gx - 20) * scale, yBase)
+                        canvas.scale(scale, scale)
+                        canvas.drawPath(tatweelPath, paint)
+                        canvas.restore()
+                    }
+                }
 
                 val lamGlyph = shaped.glyphs.firstOrNull { it.layer == 0 && it.gid == 1099 }
                 val alefMaddGlyph = shaped.glyphs.firstOrNull { it.layer == 0 && it.gid == 302 }
@@ -548,6 +564,9 @@ class MushafPageView @JvmOverloads constructor(
                         if (word.contains("إِلۡحَاد")) {
                             effGx += 140 // total +420 centered under د (149..725)
                             effGy -= 1750 // local (829..1540) -> (-921..-210) well below د and kasra
+                        } else if (charIdx >= 2 && word[charIdx - 2] == 'ر') {
+                            effGx -= 200 // total +80 centered directly under ر descending tail (gx=60)
+                            effGy -= 1950 // cleanly below ر and its kasra (gy=-535)
                         } else {
                             effGy -= 1450
                         }
@@ -587,15 +606,19 @@ class MushafPageView @JvmOverloads constructor(
 
                     // Separate fatha above hamza-above (\u0654, e.g. خَطِيَٓٔتُهُۥ p12)
                     if (effLayer == 1 && effGid == 104 && chAtCluster == '\u064E' && charIdx > 0 && word[charIdx - 1] == '\u0654') {
-                        effGy += 340
+                        effGy = maxOf(effGy + 340, 1380)
                     }
 
-                    // Shift hamza+fatha left into the gap between يٓ and following letter (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598)
-                    if (riwaya == "warsh" && effLayer == 1 && word.contains("\u064A\u0653\u0654")) {
-                        if (effGid == 110 && chAtCluster == '\u0654' && charIdx >= 2 && word[charIdx - 1] == '\u0653') {
-                            effGx -= 260
-                        } else if (effGid == 104 && chAtCluster == '\u064E' && charIdx >= 3 && word[charIdx - 1] == '\u0654' && word[charIdx - 2] == '\u0653') {
-                            effGx -= 260
+                    // Kashida shift for Warsh يٓٔ (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598): shift يٓ and earlier letters right (+670),
+                    // and place hamza+fatha cleanly centered over the kashida gap between يٓ and following letter
+                    if (bariyaYaIdx >= 0) {
+                        if (charIdx <= bariyaYaIdx + 1) {
+                            effGx += kashidaExtra
+                        } else if (effLayer == 1 && effGid == 110 && chAtCluster == '\u0654') {
+                            effGx += 50
+                        } else if (effLayer == 1 && effGid == 104 && chAtCluster == '\u064E' && charIdx >= 2 && word[charIdx - 1] == '\u0654') {
+                            effGx += 50
+                            effGy = maxOf(effGy, 1340)
                         }
                     }
 
@@ -676,17 +699,16 @@ class MushafPageView @JvmOverloads constructor(
                         }
                         canvas.scale(1.18f, 1.18f, 209f, 242f)
                     }
-                    // Warsh circular sukun (○) ONLY above gray idgham noon (e.g. مَنۡ يُّفۡسِدُ p6, لِّمَنۡ يَّخۡش۪ىٰ p312, وَمَنۡ يُّعَظِّمۡ p335, مَنۡ يَّخۡش۪ىٰ p591)
+                    // Warsh silent-alef sukun (gid=108, صفر مستدير) above gray idgham noon (e.g. مَنۡ يُّفۡسِدُ p6, لِّمَنۡ يَّخۡش۪ىٰ p312, وَمَنۡ يُّعَظِّمۡ p335)
                     if (riwaya == "warsh" && effLayer == 1 && effGid == 251 && charIdx > 0 && word[charIdx - 1] == 'ن') {
                         val nCode = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx - 1, riwaya, isFirstWord, prevWord, nextWord)
                         if (nCode == 'l' || nCode == 'n') {
-                            paint.style = Paint.Style.STROKE
-                            paint.strokeWidth = upem * 0.036f
-                            canvas.drawCircle(220f, -171f, 110f, paint)
-                            paint.style = Paint.Style.FILL_AND_STROKE
-                            paint.strokeWidth = upem * 0.030f
-                            canvas.restore()
-                            continue
+                            val zeroPath = TtfGlyphCache.getFont(riwaya, 1).getPath(108)
+                            if (zeroPath != null) {
+                                canvas.drawPath(zeroPath, paint)
+                                canvas.restore()
+                                continue
+                            }
                         }
                     }
                     canvas.drawPath(path, paint)

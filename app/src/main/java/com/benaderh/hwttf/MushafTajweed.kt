@@ -247,13 +247,16 @@ object MushafTajweed {
                 }
             }
 
-            // 4. Warsh hamzat wasl after وَ/فَ/بِ (e.g. وَاسۡتَكۡبَرَ, وَاتَّق۪ىٰ, بِاسۡمِ): gray ('s')
+            // 4. Warsh hamzat wasl after وَ/فَ/بِ (e.g. وَاسۡتَكۡبَرَ, وَاتَّق۪ىٰ, بِاسۡمِ, وَالذِينَ): gray ('s')
             if (riwaya == "warsh" && (ch == 'ا' || ch == 'ٱ') && code == '.' && charIdx == 2 &&
                 (word[0] == 'و' || word[0] == 'ف' || word[0] == 'ب') &&
                 (word[1] == '\u064E' || word[1] == '\u0650')
             ) {
                 val hasNextSukunOrShadda = (charIdx + 2 < word.length && (word[charIdx + 2] == '\u06E1' || word[charIdx + 2] == '\u0651'))
-                if (hasNextSukunOrShadda) return 's'
+                val isLamSunLetter = (charIdx + 2 < word.length && word[charIdx + 1] == 'ل' &&
+                    word[charIdx + 2] in charArrayOf('ذ', 'ت', 'ث', 'د', 'ر', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ن') &&
+                    !(word.length > charIdx + 3 && word[charIdx + 2] == 'ل'))
+                if (hasNextSukunOrShadda || isLamSunLetter) return 's'
             }
 
             // 5. Warsh badal madd (ءَا as in ءَانِيَةٍ, ءَامَنَ, ءَايَٰت, and naql اٰ as in اٰنِيَةٖۖ): orange ('3')
@@ -304,6 +307,13 @@ object MushafTajweed {
                 if (nextIdx < word.length && word[nextIdx] == 'ت') {
                     return 'l'
                 }
+            }
+
+            // 9. Warsh يٓٔ (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598): مد متصل — ي is pink/red ('5')
+            if (riwaya == "warsh" && ch == 'ي' && charIdx + 2 < word.length &&
+                word[charIdx + 1] == '\u0653' && word[charIdx + 2] == '\u0654' && code == '.'
+            ) {
+                return '5'
             }
 
             if (riwaya == "warsh" && ch == 'ل' && code == '.') {
@@ -366,6 +376,12 @@ object MushafTajweed {
             }
             if (ch == '\u06E2' || ch == '\u065C') {
                 return if (effRaw != '.') effRaw else 'b'
+            }
+            // Warsh يٓٔ (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598): maddah (\u0653) is pink/red ('5')
+            if (riwaya == "warsh" && ch == '\u0653' && effIdx > 0 && effIdx + 1 < word.length &&
+                word[effIdx - 1] == 'ي' && word[effIdx + 1] == '\u0654' && effRaw == '.'
+            ) {
+                return '5'
             }
             var mCode = getEffectiveCode(word, spec, effIdx, "dag")
             if (ch == '\u08F6' && mCode == '.') {
