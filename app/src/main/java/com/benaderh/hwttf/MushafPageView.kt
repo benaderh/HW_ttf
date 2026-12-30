@@ -474,8 +474,14 @@ class MushafPageView @JvmOverloads constructor(
                         continue
                     }
 
-                    // Replace leaked waqf.alt/calt glyphs in nd layer with clean waqf glyph (240..246)
+                    // Skip duplicate waqf marks & duplicate maddah leaked into layer 0
                     val isWaqfChar = chAtCluster in '\u06D6'..'\u06DC'
+                    if (g.layer == 0 && isWaqfChar && shaped.glyphs.any { it.layer == 3 && it.cluster == charIdx }) {
+                        continue
+                    }
+                    if (g.layer == 0 && g.gid == 109 && shaped.glyphs.any { it.layer == 2 && it.gid == 109 && it.cluster == charIdx }) {
+                        continue
+                    }
                     val effLayer = if (g.layer == 0 && isWaqfChar) 3 else g.layer
                     val effGid = if (g.layer == 0 && isWaqfChar) (240 + (chAtCluster.code - 0x06D6)) else g.gid
 
@@ -495,6 +501,19 @@ class MushafPageView @JvmOverloads constructor(
                     if (riwaya == "warsh" && effLayer == 3) {
                         effGx += 180
                         effGy -= 240
+                    }
+                    // Shift waqf mark left over الٓمٓ maddah & over alef in قَامُواْۚ
+                    if (effLayer == 3) {
+                        if (word.startsWith("الٓمٓ")) {
+                            effGx -= 260
+                            effGy += 120
+                        } else if (word.contains("اْ") && charIdx > 1 && word[charIdx - 1] == '\u0652') {
+                            effGx -= 180
+                            effGy += 200
+                        }
+                        if (word.contains('\u202F')) {
+                            effGx += 140
+                        }
                     }
 
                     // Warsh ya-tail (\u06D2) spacing after non-joining letters (د ذ ر ز و)
@@ -520,7 +539,9 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 280
                     }
 
-                    // Low iqlab meem below kasra/kasratan (e.g. يَوۡمَئِذِۢ, بِإِلۡحَادِۢ)
+                    // Iqlab meem positioning:
+                    // - After kasra/kasratan (كَافِرِۢ, بِإِلۡحَادِۢ, يَوۡمَئِذِۢ, نَفۡسِۢ): clearly below kasra
+                    // - After damma/dammatan (أَلِيمُۢ, صُمُّۢ): slightly higher so it clears damma
                     if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
@@ -528,8 +549,12 @@ class MushafPageView @JvmOverloads constructor(
                             effGx += 140 // total +420 centered under د (149..725)
                             effGy -= 1750 // local (829..1540) -> (-921..-210) well below د and kasra
                         } else {
-                            effGy -= 1150
+                            effGy -= 1450
                         }
+                    } else if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
+                        (word[charIdx - 1] == '\u064F' || word[charIdx - 1] == '\u064C')
+                    ) {
+                        effGy += 350
                     }
 
                     // Separate fatha on ا and kasra on ل in اَلِيم (e.g. عَذَابٍ اَلِيمٖۖ p335)
@@ -560,9 +585,32 @@ class MushafPageView @JvmOverloads constructor(
                         effGy -= 220
                     }
 
-                    // Separate fatha above hamza-above (\u0654, e.g. خَطِيَٓٔتِے)
+                    // Separate fatha above hamza-above (\u0654, e.g. خَطِيَٓٔتُهُۥ p12)
                     if (effLayer == 1 && effGid == 104 && chAtCluster == '\u064E' && charIdx > 0 && word[charIdx - 1] == '\u0654') {
-                        effGy += 180
+                        effGy += 340
+                    }
+
+                    // Shift hamza+fatha left into the gap between يٓ and following letter (e.g. اُ۬لۡبَرِيَٓٔةِۖ p598)
+                    if (riwaya == "warsh" && effLayer == 1 && word.contains("\u064A\u0653\u0654")) {
+                        if (effGid == 110 && chAtCluster == '\u0654' && charIdx >= 2 && word[charIdx - 1] == '\u0653') {
+                            effGx -= 260
+                        } else if (effGid == 104 && chAtCluster == '\u064E' && charIdx >= 3 && word[charIdx - 1] == '\u0654' && word[charIdx - 2] == '\u0653') {
+                            effGx -= 260
+                        }
+                    }
+
+                    // Separate sukun/damma from vertical shaft of ط/ظ (e.g. يَظۡلِمُونَ p8, طُوًى p312)
+                    if (effLayer == 1 && (effGid == 251 || effGid == 105) && charIdx > 0 &&
+                        (word[charIdx - 1] == 'ط' || word[charIdx - 1] == 'ظ')
+                    ) {
+                        effGx += 150
+                    }
+
+                    // Separate kasra below ن from dots of following ي (e.g. عَنِيدٗا p575)
+                    if (effLayer == 1 && chAtCluster == '\u0650' && charIdx > 0 && word[charIdx - 1] == 'ن') {
+                        if (charIdx + 1 < word.length && word[charIdx + 1] == 'ي') {
+                            effGy -= 180
+                        }
                     }
 
                     // Lift maddah over small waw after damma (e.g. تَلۡوُۥٓاْ p100 L4)
@@ -570,9 +618,9 @@ class MushafPageView @JvmOverloads constructor(
                         effGy += 220
                     }
 
-                    // Lower imala dot (uni06EA, gid=260) slightly beneath the letter
+                    // Lower imala dot (uni06EA, gid=260) slightly beneath the letter without hitting next line
                     if (effLayer == 1 && effGid == 260) {
-                        effGy -= 110
+                        effGy -= 60
                     }
 
                     val xPos = wordLeft + effGx * scale + ox
@@ -608,9 +656,38 @@ class MushafPageView @JvmOverloads constructor(
                     canvas.save()
                     canvas.translate(xPos, yPos)
                     canvas.scale(scale, scale)
-                    // Enlarge imala dot (uni06EA, gid=260) by 1.45x around its center (209, 242)
+                    // Imala mark (uni06EA, gid=260): slightly smaller (1.18x) & hollow diamond for طَه۪ۖ (Warsh p312)
                     if (effLayer == 1 && effGid == 260) {
-                        canvas.scale(1.45f, 1.45f, 209f, 242f)
+                        if (riwaya == "warsh" && word.startsWith("طَه")) {
+                            val dPath = android.graphics.Path().apply {
+                                moveTo(209f, 110f)
+                                lineTo(340f, 242f)
+                                lineTo(209f, 374f)
+                                lineTo(78f, 242f)
+                                close()
+                            }
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeWidth = upem * 0.032f
+                            canvas.drawPath(dPath, paint)
+                            paint.style = Paint.Style.FILL_AND_STROKE
+                            paint.strokeWidth = upem * 0.030f
+                            canvas.restore()
+                            continue
+                        }
+                        canvas.scale(1.18f, 1.18f, 209f, 242f)
+                    }
+                    // Warsh circular sukun (○) ONLY above gray idgham noon (e.g. مَنۡ يُّفۡسِدُ p6, لِّمَنۡ يَّخۡش۪ىٰ p312, وَمَنۡ يُّعَظِّمۡ p335, مَنۡ يَّخۡش۪ىٰ p591)
+                    if (riwaya == "warsh" && effLayer == 1 && effGid == 251 && charIdx > 0 && word[charIdx - 1] == 'ن') {
+                        val nCode = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, charIdx - 1, riwaya, isFirstWord, prevWord, nextWord)
+                        if (nCode == 'l' || nCode == 'n') {
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeWidth = upem * 0.036f
+                            canvas.drawCircle(220f, -171f, 110f, paint)
+                            paint.style = Paint.Style.FILL_AND_STROKE
+                            paint.strokeWidth = upem * 0.030f
+                            canvas.restore()
+                            continue
+                        }
                     }
                     canvas.drawPath(path, paint)
                     // Ensure خ dot in TJ023 (gid=998, e.g. يَخۡفَىٰ, يَخۡرُجُ) is solid and filled

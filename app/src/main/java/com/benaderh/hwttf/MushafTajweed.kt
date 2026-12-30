@@ -143,14 +143,7 @@ object MushafTajweed {
     }
 
     private fun getEffectiveCode(text: String, spec: String?, i: Int, mode: String): Char {
-        var code = if (spec != null && i < spec.length) spec[i] else '.'
-        if (mode == "dag" && text[i] == '\u0670' && code == '2') {
-            val nxt = if (i + 1 < text.length) text[i + 1] else '\u0000'
-            if (nxt != '\u0653' && nxt != 'ا' && nxt != 'ى' && nxt != 'و' && nxt != 'ي') {
-                code = '3'
-            }
-        }
-        return code
+        return if (spec != null && i < spec.length) spec[i] else '.'
     }
 
     fun isCombiningMark(ch: Char): Boolean = isCombining(ch)
@@ -228,7 +221,14 @@ object MushafTajweed {
                 }
             }
 
-            // 2. Allah middle lam: enforce tarqiq (black '.') if preceded by kasra/ya (e.g. لِلَّهِ, بِسۡمِ ٱللَّهِ)
+            // 2. Allah lams: first ل is always black ('.'); middle ل (with shadda) is tafkhim ('t') or tarqiq ('.')
+            if (ch == 'ل' && charIdx + 2 < word.length && word[charIdx + 1] == 'ل' && word[charIdx + 2] == '\u0651') {
+                var nextH = charIdx + 2
+                while (nextH < word.length && isCombining(word[nextH])) nextH++
+                if (nextH < word.length && word[nextH] == 'ه') {
+                    return '.'
+                }
+            }
             if (ch == 'ل' && charIdx + 1 < word.length && word[charIdx + 1] == '\u0651') {
                 var prevL = charIdx - 1
                 while (prevL >= 0 && isCombining(word[prevL])) prevL--
@@ -297,8 +297,8 @@ object MushafTajweed {
                 if (hasFollowingLetter) return 'l'
             }
 
-            // 8. Idgham mutajanisayn ذۡت / ذتّ (21 places in Hafs & 21 in Warsh, e.g. ٱتَّخَذۡتُمُ p8): ذ is silent gray ('l')
-            if (ch == 'ذ' && code == '.') {
+            // 8. Idgham mutajanisayn ذۡت / ذتّ (21 each) and دۡت / دتّ (38 each, e.g. وَمَهَّدتُّ p575): silent gray ('l')
+            if ((ch == 'ذ' && code == '.') || (ch == 'د' && (code == '.' || code == 'j'))) {
                 var nextIdx = charIdx + 1
                 while (nextIdx < word.length && (word[nextIdx] == '\u06E1' || word[nextIdx] == '\u0652')) nextIdx++
                 if (nextIdx < word.length && word[nextIdx] == 'ت') {
