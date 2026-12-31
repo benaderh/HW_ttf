@@ -191,6 +191,29 @@ def standardize(riw):
                 g[3] += int(round(max(-520, min(520, dx))))
                 stats[f'hcenter_1_{gid}'] += 1
 
+        # 0c. Stacked ligature mark separation (fixes user-reported cases across ALL 604 pages):
+        #     - ب/ت/ث/ي/ن (990..994) stacked over ج/ح/خ (995..998):
+        #       shift the 2nd letter's (ج/ح/خ) mark LEFT (-320) so it clears the 1st letter's mark
+        #     - ل (999) stacked over ج/ح/خ (1000..1002):
+        #       shift ل's sukun (251) LEFT (-240) (e.g. بِالۡحَقِّ, اِ۬لۡحَقَّ, بِالۡخُنَّسِ)
+        g0_ids = {bg[1] for bg, _ in bases}
+        has_bjh_stack = bool(g0_ids & {990, 991, 992, 993, 994}) and bool(g0_ids & {995, 996, 997, 998})
+        has_lhx_stack = (999 in g0_ids) and bool(g0_ids & {1000, 1001, 1002})
+        if has_bjh_stack:
+            for g in gs:
+                if g[0] == 1 and g[1] in (104, 105, 251, 287, 288):
+                    best = own_base_for(g[2])
+                    if best is not None and best[0][1] in (995, 996, 997, 998):
+                        g[3] -= 320
+                        stats['stacked_bjh_mark_left'] += 1
+        if has_lhx_stack:
+            for g in gs:
+                if g[0] == 1 and g[1] == 251:
+                    best = own_base_for(g[2])
+                    if best is not None and best[0][1] == 999:
+                        g[3] -= 240
+                        stats['stacked_lhx_sukun_left'] += 1
+
         # 1. Mark-to-own-base VERTICAL clearance (layer 1 marks ONLY; never lift dagger alif 138)
         for g in gs:
             layer, gid, cl, gx, gy = g

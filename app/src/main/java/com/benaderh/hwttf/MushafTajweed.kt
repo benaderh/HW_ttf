@@ -327,6 +327,14 @@ object MushafTajweed {
                 if (ch == 'ي' && charIdx >= 2 && word[charIdx - 2] == 'ر' && code == '.') return '3'
             }
 
+            // 12. Warsh ر۪ء۪اهُ (p586 & everywhere): badal alif after ء۪ is orange ('3')
+            if (riwaya == "warsh" && ch == 'ا' && code == '.' && charIdx >= 2 &&
+                word[charIdx - 2] == 'ء' && word[charIdx - 1] == '\u06EA' &&
+                word.contains("ر۪ء۪اه")
+            ) {
+                return '3'
+            }
+
             if (riwaya == "warsh" && ch == 'ل' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 4), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
