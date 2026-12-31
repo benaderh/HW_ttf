@@ -108,7 +108,50 @@ def standardize(riw):
 
     stats = Counter()
 
-    for w, adv, gs in entries:
+    for idx_entry, (w, adv, gs) in enumerate(entries):
+        # 0a. Open-gap kerning + 45%/55% placement for dagger alif (gid=138):
+        #     When there is an open gap (own_xMin > next_xMax, e.g. اَبۡوَٰبٗا, ذَٰلِكَ):
+        #     - Expand the gap to at least (dag_w + 110) = 282 so dagger alif never touches either letter.
+        #     - Place dagger alif at 45% from its OWN letter (right) / 55% from the NEXT letter (left).
+        dag_bb = bbs[2].get(138)
+        if dag_bb is not None:
+            dag_w = dag_bb[2] - dag_bb[0]
+            min_gap = dag_w + 110
+            # Collect indices of dagger alifs (process right-to-left by cluster)
+            dag_indices = [i for i, g in enumerate(gs) if g[0] == 2 and g[1] == 138]
+            dag_indices.sort(key=lambda i: gs[i][2])
+            for di in dag_indices:
+                bases_now = sorted(
+                    [(g, box_for(g, bbs)) for g in gs if g[0] == 0 and box_for(g, bbs) is not None],
+                    key=lambda x: x[0][2],
+                )
+                d_cl = gs[di][2]
+                own_idx = max([i for i, (bg, _) in enumerate(bases_now) if bg[2] <= d_cl], default=None)
+                if own_idx is not None and own_idx + 1 < len(bases_now):
+                    own_bb = bases_now[own_idx][1]
+                    next_bg, next_bb = bases_now[own_idx + 1]
+                    gap = own_bb[0] - next_bb[2]
+                    if gap > 0:
+                        if gap < min_gap:
+                            extra = min_gap - gap
+                            cutoff_cl = next_bg[2]
+                            for gg in gs:
+                                if gg[2] < cutoff_cl:
+                                    gg[3] += extra
+                            adv += extra
+                            own_bb = (own_bb[0] + extra, own_bb[1], own_bb[2] + extra, own_bb[3])
+                            gap = own_bb[0] - next_bb[2]
+                            stats['dag_gap_expanded'] += 1
+                        mb = box_for(gs[di], bbs)
+                        if mb is not None:
+                            # 45% from own letter (right), 55% from next letter (left)
+                            target_cx = own_bb[0] - 0.45 * gap
+                            dx = target_cx - center_x(mb)
+                            if abs(dx) > 5:
+                                gs[di][3] += int(round(dx))
+                                stats['dag_45_55_placed'] += 1
+            entries[idx_entry] = (w, adv, gs)
+
         bases = []
         for g in gs:
             if g[0] == 0:
@@ -124,35 +167,10 @@ def standardize(riw):
                         best = (bg, bb)
             return best
 
-        # 0. HORIZONTAL centering on own base glyph center (fixes systematic leftward shift!)
-        #    AND for dagger alif (138) when there is an OPEN gap (own_xMin > next_xMax, e.g. اَبۡوَٰبٗا, ذَٰلِكَ),
-        #    center it precisely in the gap between its own letter and the next letter.
-        bases_rtl = sorted(bases, key=lambda x: x[0][2])
+        # 0b. HORIZONTAL centering of layer-1 marks on own base glyph center
         for g in gs:
             layer, gid, cl, gx, gy = g
-            if layer == 0 or layer == 3:
-                continue
-            if layer == 2 and gid == 138:
-                own_idx = None
-                for i, (bg, bb) in enumerate(bases_rtl):
-                    if bg[2] <= cl:
-                        own_idx = i
-                if own_idx is not None and own_idx + 1 < len(bases_rtl):
-                    own_bb = bases_rtl[own_idx][1]
-                    next_bb = bases_rtl[own_idx + 1][1]
-                    gap = own_bb[0] - next_bb[2]
-                    if gap > 0:
-                        mb = box_for(g, bbs)
-                        if mb is not None:
-                            gap_cx = (own_bb[0] + next_bb[2]) * 0.5
-                            dx = gap_cx - center_x(mb)
-                            if abs(dx) > 15:
-                                g[3] += int(round(dx))
-                                stats['dag_gap_centered'] += 1
-                continue
-            if layer == 2:
-                continue
-            if layer == 1 and gid not in CENTER_LAYER1_GIDS:
+            if layer != 1 or gid not in CENTER_LAYER1_GIDS:
                 continue
 
             mb = box_for(g, bbs)
