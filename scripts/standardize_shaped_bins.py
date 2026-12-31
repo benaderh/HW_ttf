@@ -125,12 +125,31 @@ def standardize(riw):
             return best
 
         # 0. HORIZONTAL centering on own base glyph center (fixes systematic leftward shift!)
+        #    AND for dagger alif (138) when there is an OPEN gap (own_xMin > next_xMax, e.g. اَبۡوَٰبٗا, ذَٰلِكَ),
+        #    center it precisely in the gap between its own letter and the next letter.
+        bases_rtl = sorted(bases, key=lambda x: x[0][2])
         for g in gs:
             layer, gid, cl, gx, gy = g
             if layer == 0 or layer == 3:
                 continue
-            # Preserve special composite glyphs & dagger alif (138) whose font design
-            # intentionally places it LOW and to the LEFT (between base & next letter)
+            if layer == 2 and gid == 138:
+                own_idx = None
+                for i, (bg, bb) in enumerate(bases_rtl):
+                    if bg[2] <= cl:
+                        own_idx = i
+                if own_idx is not None and own_idx + 1 < len(bases_rtl):
+                    own_bb = bases_rtl[own_idx][1]
+                    next_bb = bases_rtl[own_idx + 1][1]
+                    gap = own_bb[0] - next_bb[2]
+                    if gap > 0:
+                        mb = box_for(g, bbs)
+                        if mb is not None:
+                            gap_cx = (own_bb[0] + next_bb[2]) * 0.5
+                            dx = gap_cx - center_x(mb)
+                            if abs(dx) > 15:
+                                g[3] += int(round(dx))
+                                stats['dag_gap_centered'] += 1
+                continue
             if layer == 2:
                 continue
             if layer == 1 and gid not in CENTER_LAYER1_GIDS:
