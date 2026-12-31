@@ -1,0 +1,215 @@
+"""Standardize mark-to-base and mark-to-mark clearances across ALL shaped words
+in app/src/main/assets/shaped_hafs.bin and shaped_warsh.bin using real TTF glyph
+bounding boxes (fontTools).
+
+Safe with MushafPageView.kt's existing special handling:
+- Does NOT touch layer 0, decomposed composites (290, 60, 302, 1426, 578),
+  or fathatan (113) before alif (handled in MushafPageView.kt).
+- Does NOT shift iqlab meem downwards after kasra (handled in MushafPageView.kt).
+"""
+import struct
+import sys
+from collections import Counter
+from fontTools.ttLib import TTFont
+
+sys.stdout.reconfigure(encoding='utf-8')
+
+
+def get_bboxes(path):
+    tt = TTFont(path)
+    glyf = tt['glyf']
+    names = tt.getGlyphOrder()
+    out = {}
+    for gid, gn in enumerate(names):
+        g = glyf[gn]
+        if hasattr(g, 'xMin'):
+            out[gid] = (g.xMin, g.yMin, g.xMax, g.yMax)
+    return out
+
+
+def load_shaped(path):
+    entries = []
+    with open(path, 'rb') as f:
+        buf = f.read()
+    pos = 0
+    n = struct.unpack_from('<I', buf, pos)[0]
+    pos += 4
+    for _ in range(n):
+        wl, adv, ng = struct.unpack_from('<HiH', buf, pos)
+        pos += 8
+        w = buf[pos:pos + wl].decode('utf-8')
+        pos += wl
+        gs = [list(struct.unpack_from('<BHHhh', buf, pos + 9 * i)) for i in range(ng)]
+        pos += ng * 9
+        entries.append((w, adv, gs))
+    return entries
+
+
+def save_shaped(path, entries):
+    chunks = [struct.pack('<I', len(entries))]
+    for w, adv, gs in entries:
+        wb = w.encode('utf-8')
+        chunks.append(struct.pack('<HiH', len(wb), adv, len(gs)))
+        chunks.append(wb)
+        for layer, gid, cl, gx, gy in gs:
+            gx = max(-32768, min(32767, int(gx)))
+            gy = max(-32768, min(32767, int(gy)))
+            chunks.append(struct.pack('<BHHhh', layer, gid, cl, gx, gy))
+    with open(path, 'wb') as f:
+        f.write(b''.join(chunks))
+
+
+def x_overlap(b1, b2):
+    return min(b1[2], b2[2]) - max(b1[0], b2[0])
+
+
+def y_overlap(b1, b2):
+    return min(b1[3], b2[3]) - max(b1[1], b2[1])
+
+
+def box_for(g, bbs):
+    layer, gid, cl, gx, gy = g
+    bb = bbs[layer].get(gid)
+    if not bb:
+        return None
+    return (gx + bb[0], gy + bb[1], gx + bb[2], gy + bb[3])
+
+
+def standardize(riw):
+    bbs = {
+        0: get_bboxes(f'{riw}_nd.ttf'),
+        1: get_bboxes(f'{riw}_do.ttf'),
+        2: get_bboxes(f'{riw}_dag.ttf'),
+        3: get_bboxes(f'{riw}_waqf.ttf'),
+    }
+    iqlab_gid = 1412 if riw == 'hafs' else 1451
+    bin_path = f'app/src/main/assets/shaped_{riw}.bin'
+    entries = load_shaped(bin_path)
+
+    stats = Counter()
+
+    for w, adv, gs in entries:
+        bases = []
+        for g in gs:
+            if g[0] == 0:
+                bb = box_for(g, bbs)
+                if bb is not None:
+                    bases.append((g, bb))
+
+        # 1. Mark-to-own-base vertical clearance
+        for g in gs:
+            layer, gid, cl, gx, gy = g
+            if layer == 0 or layer == 3:
+                continue
+            if layer == 2 and gid in (290, 109):
+                continue
+            if layer == 2 and gid == iqlab_gid:
+                continue  # handled below vs marks
+            if layer == 1 and gid == 113:
+                # skip fathatan before alif (handled in MushafPageView.kt)
+                if cl + 1 < len(w) and w[cl + 1] == 'ا':
+                    continue
+
+            mb = box_for(g, bbs)
+            if mb is None:
+                continue
+
+            # Find own base glyph (largest base cluster <= mark cluster)
+            best = None
+            for bg, bb in bases:
+                if bg[2] <= cl:
+                    if best is None or bg[2] > best[0][2]:
+                        best = (bg, bb)
+            if best is None:
+                continue
+            bg, bb = best
+
+            # Below-marks: kasra (106), hamza-below (111)
+            if layer == 1 and gid in (106, 111):
+                # Enforce kasra below baseline / base bottom
+                target_top = min(-70, bb[1] - 70) if (gid == 106 and x_overlap(mb, bb) > 20) else -70
+                if gid == 106 and mb[3] > target_top:
+                    dy = target_top - mb[3]
+                    # Cap shift to avoid extreme outliers on tall descending letters
+                    dy = max(dy, -420)
+                    g[4] += dy
+                    stats['kasra_lowered'] += 1
+                continue
+
+            # Above-marks: fatha (104), damma (105), sukun (251), dagger alif (138)
+            if (layer == 1 and gid in (104, 105, 251)) or (layer == 2 and gid == 138):
+                # Only lift when horizontally overlapping the own base
+                if x_overlap(mb, bb) > 35:
+                    pad = 65 if layer == 1 else 75
+                    needed = (bb[3] + pad) - mb[1]
+                    if needed > 0 and y_overlap(mb, bb) > 25:
+                        # Cap lift so marks don't collide with previous line
+                        dy = min(needed, 420)
+                        g[4] += dy
+                        stats[f'lift_{layer}_{gid}'] += 1
+
+        # 2. Mark-to-mark vertical clearance (same word)
+        for i in range(len(gs)):
+            g1 = gs[i]
+            if g1[0] not in (1, 2):
+                continue
+            b1 = box_for(g1, bbs)
+            if b1 is None:
+                continue
+            for j in range(len(gs)):
+                if i == j:
+                    continue
+                g2 = gs[j]
+                if g2[0] not in (1, 2):
+                    continue
+                b2 = box_for(g2, bbs)
+                if b2 is None:
+                    continue
+                if x_overlap(b1, b2) <= 25 or y_overlap(b1, b2) <= 25:
+                    continue
+
+                # (a) fatha (104) above hamza-above (110)
+                if g1[0] == 1 and g1[1] == 104 and g2[0] == 1 and g2[1] == 110:
+                    dy = (b2[3] + 60) - b1[1]
+                    if dy > 0:
+                        g1[4] += min(dy, 450)
+                        b1 = box_for(g1, bbs)
+                        stats['fatha_over_hamza'] += 1
+
+                # (b) kasra (106) below hamza-below (111)
+                elif g1[0] == 1 and g1[1] == 106 and g2[0] == 1 and g2[1] == 111:
+                    dy = (b2[1] - 60) - b1[3]
+                    if dy < 0:
+                        g1[4] += max(dy, -400)
+                        b1 = box_for(g1, bbs)
+                        stats['kasra_under_hamza'] += 1
+
+                # (c) iqlab meem (1412/1451) above fatha (104) / damma (105) / shadda (287/288)
+                elif g1[0] == 2 and g1[1] == iqlab_gid and g2[0] == 1 and g2[1] in (104, 105, 287, 288):
+                    # Skip iqlab meem that follows kasra/kasratan (MushafPageView places those low)
+                    cl1 = g1[2]
+                    if cl1 > 0 and w[cl1 - 1] in ('\u0650', '\u064D'):
+                        continue
+                    dy = (b2[3] + 75) - b1[1]
+                    if dy > 0:
+                        g1[4] += min(dy, 520)
+                        b1 = box_for(g1, bbs)
+                        stats['iqlab_over_mark'] += 1
+
+                # (d) dagger alif (138) clear above fatha (104)
+                elif g1[0] == 2 and g1[1] == 138 and g2[0] == 1 and g2[1] == 104:
+                    dy = (b2[3] + 65) - b1[1]
+                    if dy > 0:
+                        g1[4] += min(dy, 400)
+                        b1 = box_for(g1, bbs)
+                        stats['dag_over_fatha'] += 1
+
+    save_shaped(bin_path, entries)
+    print(f'=== {riw} STANDARDIZED ({len(entries)} words) ===')
+    for k, v in sorted(stats.items()):
+        print(f'  {k}: {v}')
+
+
+if __name__ == '__main__':
+    for r in ('hafs', 'warsh'):
+        standardize(r)
