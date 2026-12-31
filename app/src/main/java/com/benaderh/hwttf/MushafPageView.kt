@@ -555,20 +555,21 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 280
                     }
 
-                    // Iqlab meem positioning:
-                    // - After kasra/kasratan (كَافِرِۢ, بِإِلۡحَادِۢ, يَوۡمَئِذِۢ, نَفۡسِۢ): clearly below kasra
+                    // Iqlab meem positioning (global, standardized across all 604 pages):
+                    // - After kasra/kasratan (كَافِرِۢ, بِإِلۡحَادِۢ, يَوۡمَئِذِۢ, نَفۡسِۢ, كِرَامِۢ, مُّطَهَّرَةِۢ):
+                    //   local y=[829..1540] - 1850 => [-1021..-310], cleanly below the kasra
                     // - After damma/dammatan (أَلِيمُۢ, صُمُّۢ): slightly higher so it clears damma
                     if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u0650' || word[charIdx - 1] == '\u064D')
                     ) {
                         if (word.contains("إِلۡحَاد")) {
                             effGx += 140 // total +420 centered under د (149..725)
-                            effGy -= 1750 // local (829..1540) -> (-921..-210) well below د and kasra
+                            effGy -= 1850
                         } else if (charIdx >= 2 && word[charIdx - 2] == 'ر') {
                             effGx -= 200 // total +80 centered directly under ر descending tail (gx=60)
                             effGy -= 1950 // cleanly below ر and its kasra (gy=-535)
                         } else {
-                            effGy -= 1450
+                            effGy -= 1850
                         }
                     } else if (effLayer == 2 && chAtCluster == '\u065C' && charIdx > 0 &&
                         (word[charIdx - 1] == '\u064F' || word[charIdx - 1] == '\u064C')
@@ -629,9 +630,25 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 150
                     }
 
-                    // Shift fathatan (uni0657, gid=113, x=[-256..286]) right away from trailing alif (ا) across all 604 pages
-                    if (effLayer == 1 && effGid == 113 && charIdx + 1 < word.length && word[charIdx + 1] == 'ا') {
-                        effGx += 220
+                    // Standardized fathatan/tanween (uni0657, gid=113, x=[-256..286], y=[-1..508]) across all 604 pages:
+                    // - Before trailing alif (اَبۡوَٰبٗا, صَوَابٗا, تُرَٰبٗا, مَثَلٗا...): shift right & lift clear of alif
+                    // - Above ta marbuta (ة, e.g. نَّخِرَةٗۖ): lift clear of ة (top=1173) and its two dots
+                    if (effLayer == 1 && effGid == 113) {
+                        if (charIdx + 1 < word.length && word[charIdx + 1] == 'ا') {
+                            effGx += 280
+                            effGy = maxOf(effGy, 1180)
+                        } else if (charIdx > 0 && word[charIdx - 1] == '\u0629') {
+                            effGy = maxOf(effGy, 1280)
+                        }
+                    }
+
+                    // Standardized kasra (gid=106) below ta marbuta (ة, e.g. اِ۬لۡحَافِرَةِ, مُّطَهَّرَةِٜ) and iqlab meem (كِرَامِٜ):
+                    // keep cleanly below the baseline instead of gy=+40/+180 touching the letter
+                    if (effLayer == 1 && effGid == 106 && charIdx > 0) {
+                        val prevBase = word[charIdx - 1]
+                        if (prevBase == '\u0629' || (prevBase == 'م' && charIdx + 1 < word.length && (word[charIdx + 1] == '\u065C' || word[charIdx + 1] == '\u06E2'))) {
+                            effGy = minOf(effGy, -180)
+                        }
                     }
 
                     // Separate kasra below ن from dots of following ي (e.g. عَنِيدٗا p575)

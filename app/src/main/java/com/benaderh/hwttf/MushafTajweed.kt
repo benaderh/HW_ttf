@@ -316,6 +316,17 @@ object MushafTajweed {
                 return '5'
             }
 
+            // 10. Warsh طُوَى (p584 & p312): و is black ('.'), not orange ('3')
+            if (riwaya == "warsh" && ch == 'و' && code == '3' && word.contains("طُو")) {
+                return '.'
+            }
+
+            // 11. Warsh يُدۡرِيكَ (p585 & everywhere): ر is blue ('t') and ي after رِ is orange ('3')
+            if (riwaya == "warsh" && word.contains("يُدۡرِيك")) {
+                if (ch == 'ر' && code == '.') return 't'
+                if (ch == 'ي' && charIdx >= 2 && word[charIdx - 2] == 'ر' && code == '.') return '3'
+            }
+
             if (riwaya == "warsh" && ch == 'ل' && code == '.') {
                 val prevCtx = word.substring(maxOf(0, charIdx - 4), charIdx)
                 val nextCtx = word.substring(charIdx + 1, minOf(word.length, charIdx + 5))
