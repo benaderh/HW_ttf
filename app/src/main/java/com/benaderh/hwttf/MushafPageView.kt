@@ -595,11 +595,6 @@ class MushafPageView @JvmOverloads constructor(
                         effGy += 220
                     }
 
-                    // Lift low dagger alif (uni0670, gid=138) so it clears base letters/teeth cleanly
-                    if (effLayer == 2 && effGid == 138 && effGy < 700) {
-                        effGy += 240
-                    }
-
                     // Separate kasra below hamza-below (\u0655, e.g. وَالنَّبِيٓـِٕۧنَ)
                     if (effLayer == 1 && chAtCluster == '\u0650' && charIdx > 0 && word[charIdx - 1] == '\u0655') {
                         effGy -= 220

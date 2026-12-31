@@ -129,12 +129,11 @@ def standardize(riw):
             layer, gid, cl, gx, gy = g
             if layer == 0 or layer == 3:
                 continue
-            # Preserve special composite glyphs handled by MushafPageView.kt
-            if layer == 2 and gid in (290, 109, iqlab_gid):
+            # Preserve special composite glyphs & dagger alif (138) whose font design
+            # intentionally places it LOW and to the LEFT (between base & next letter)
+            if layer == 2:
                 continue
             if layer == 1 and gid not in CENTER_LAYER1_GIDS:
-                continue
-            if layer == 2 and gid != 138:
                 continue
 
             mb = box_for(g, bbs)
@@ -148,14 +147,6 @@ def standardize(riw):
             mcx = center_x(mb)
             dx = bcx - mcx
 
-            # For dagger alif (138), only re-center when clearly displaced off its base
-            # (e.g. وٰ in اَبۡوَٰبٗا where dx=+624, or لَّٰبِثِينَ where it touches ل)
-            if layer == 2 and gid == 138:
-                if abs(dx) > 120:
-                    g[3] += int(round(max(-680, min(680, dx))))
-                    stats['hcenter_dag'] += 1
-                continue
-
             # For standard layer 1 marks: center precisely whenever |dx| > 60
             # (preserves tiny intentional optical tweaks while eliminating big shifts)
             if abs(dx) > 60:
@@ -163,12 +154,10 @@ def standardize(riw):
                 g[3] += int(round(max(-520, min(520, dx))))
                 stats[f'hcenter_1_{gid}'] += 1
 
-        # 1. Mark-to-own-base VERTICAL clearance
+        # 1. Mark-to-own-base VERTICAL clearance (layer 1 marks ONLY; never lift dagger alif 138)
         for g in gs:
             layer, gid, cl, gx, gy = g
-            if layer == 0 or layer == 3:
-                continue
-            if layer == 2 and gid in (290, 109, iqlab_gid):
+            if layer != 1:
                 continue
 
             mb = box_for(g, bbs)
@@ -188,10 +177,10 @@ def standardize(riw):
                     stats['kasra_lowered'] += 1
                 continue
 
-            # Above-marks: fatha (104), damma (105), sukun (251), fathatan (101/113), dagger alif (138)
-            if (layer == 1 and gid in (101, 104, 105, 113, 251)) or (layer == 2 and gid == 138):
+            # Above-marks: fatha (104), damma (105), sukun (251), fathatan (101/113)
+            if layer == 1 and gid in (101, 104, 105, 113, 251):
                 if x_overlap(mb, bb) > 35:
-                    pad = 65 if layer == 1 else 75
+                    pad = 65
                     needed = (bb[3] + pad) - mb[1]
                     if needed > 0 and y_overlap(mb, bb) > 25:
                         g[4] += min(needed, 420)
@@ -238,12 +227,6 @@ def standardize(riw):
                         g1[4] += min(dy, 520)
                         b1 = box_for(g1, bbs)
                         stats['iqlab_over_mark'] += 1
-                elif g1[0] == 2 and g1[1] == 138 and g2[0] == 1 and g2[1] in (104, 105, 287, 288):
-                    dy = (b2[3] + 65) - b1[1]
-                    if dy > 0:
-                        g1[4] += min(dy, 420)
-                        b1 = box_for(g1, bbs)
-                        stats['dag_over_mark'] += 1
 
     save_shaped(bin_path, entries)
     print(f'=== {riw} STANDARDIZED ({len(entries)} words) ===')
