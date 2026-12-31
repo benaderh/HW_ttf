@@ -630,12 +630,10 @@ class MushafPageView @JvmOverloads constructor(
                         effGx += 150
                     }
 
-                    // Standardized fathatan/tanween (uni0657, gid=113, x=[-256..286], y=[-1..508]) across all 604 pages:
-                    // - Before trailing alif (اَبۡوَٰبٗا, صَوَابٗا, تُرَٰبٗا, مَثَلٗا...): shift right & lift clear of alif
-                    // - Above ta marbuta (ة, e.g. نَّخِرَةٗۖ): lift clear of ة (top=1173) and its two dots
+                    // Standardized fathatan/tanween (uni0657, gid=113) vertical clearance across all 604 pages:
+                    // horizontal centering is now baked precisely into shaped_*.bin by standardize_shaped_bins.py
                     if (effLayer == 1 && effGid == 113) {
                         if (charIdx + 1 < word.length && word[charIdx + 1] == 'ا') {
-                            effGx += 280
                             effGy = maxOf(effGy, 1180)
                         } else if (charIdx > 0 && word[charIdx - 1] == '\u0629') {
                             effGy = maxOf(effGy, 1280)
