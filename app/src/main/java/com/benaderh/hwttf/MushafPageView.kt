@@ -513,6 +513,27 @@ class MushafPageView @JvmOverloads constructor(
                     var effGx = g.gx
                     var effGy = if (effLayer == 1 && g.gy == 1050 && word.contains("للَّه")) 1525 else g.gy
 
+                    // Data-driven SQLite shape rules: apply (riwaya, base_gid, mark_gid, flags) -> dx/dy/color
+                    if ((effLayer == 1 || effLayer == 2) && MushafDb.getGlyphRuleCount() > 0) {
+                        var ownBase: ShapedGlyph? = null
+                        for (bg in shaped.glyphs) {
+                            if (bg.layer == 0 && bg.cluster <= charIdx) {
+                                if (ownBase == null || bg.cluster > ownBase.cluster) ownBase = bg
+                            }
+                        }
+                        if (ownBase != null) {
+                            val flags = MushafDb.computeFlags(shaped, word, ownBase.cluster, charIdx)
+                            val rule = MushafDb.getGlyphRule(riwaya, ownBase.gid, effGid, flags)
+                            if (rule != null) {
+                                effGx += rule.dx
+                                effGy += rule.dy
+                                if (tajweed && rule.colorCode != '\u0000') {
+                                    paint.color = MushafTajweed.colorFor(rule.colorCode, darkMode)
+                                }
+                            }
+                        }
+                    }
+
                     // Warsh waqf marks: bring closer to end of word horizontally & vertically
                     if (riwaya == "warsh" && effLayer == 3) {
                         effGx += 180

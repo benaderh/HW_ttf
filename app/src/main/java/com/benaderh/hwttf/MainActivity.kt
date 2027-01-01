@@ -168,15 +168,17 @@ class MainActivity : AppCompatActivity() {
     private fun showEditsBackupDialog() {
         val count = MushafRepository.getOverrideCount()
         val flagCount = MushafRepository.getReviewFlagCount(this)
+        val ruleCount = MushafDb.getGlyphRuleCount()
         val options = arrayOf(
             "نسخ التعديلات إلى الحافظة ($count كلمة)",
             "مشاركة ملف التعديلات (JSON)",
             "استيراد تعديلات (لصق JSON)",
             "🚩 نسخ علامات المراجعة ($flagCount علامة)",
-            "مسح علامات المراجعة ($flagCount)"
+            "مسح علامات المراجعة ($flagCount)",
+            "🗄️ نسخ قاعدة البيانات SQLite إلى QuranHW ($ruleCount قاعدة)"
         )
         AlertDialog.Builder(this)
-            .setTitle("حفظ ونقل التعديلات ($count) | 🚩 ($flagCount)")
+            .setTitle("حفظ ونقل ($count) | 🚩 ($flagCount) | SQLite ($ruleCount)")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
@@ -226,6 +228,11 @@ class MainActivity : AppCompatActivity() {
                     4 -> {
                         MushafRepository.clearReviewFlags(this)
                         android.widget.Toast.makeText(this, "تم مسح علامات المراجعة", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    5 -> {
+                        val path = MushafDb.exportDatabaseToExternal(this)
+                        val msg = if (path != null) "تم الحفظ في: $path" else "تعذر الحفظ — تأكد من صلاحية التخزين"
+                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             }

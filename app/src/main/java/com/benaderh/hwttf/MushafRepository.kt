@@ -87,6 +87,7 @@ object MushafRepository {
         TtfGlyphCache.init(am)
         hafsShaped = loadShapedBin(am.open("shaped_hafs.bin"))
         warshShaped = loadShapedBin(am.open("shaped_warsh.bin"))
+        MushafDb.init(context)
         loadOverrides(context)
     }
 
