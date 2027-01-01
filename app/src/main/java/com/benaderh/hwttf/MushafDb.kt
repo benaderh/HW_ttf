@@ -69,8 +69,41 @@ object MushafDb {
         try {
             db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
             ensureWordOverrideJsonTable()
+            // If local DB is still empty (e.g. app was opened before copying the backup file),
+            // auto-restore from /storage/emulated/0/QuranHW/mushaf_rules_backup.sqlite!
+            if (getWordOverrideCount() == 0 && getGlyphRuleCount() == 0) {
+                val extBackup = File(EXTERNAL_BACKUP_PATH)
+                if (extBackup.exists() && extBackup.length() > 1024) {
+                    restoreFromExternal(context)
+                    return
+                }
+            }
             reloadGlyphRules()
         } catch (_: Exception) {
+        }
+    }
+
+    /** Restore /storage/emulated/0/QuranHW/mushaf_rules_backup.sqlite into the app's active DB.
+     *  Returns the count of word overrides restored, or -1 if missing/failed. */
+    fun restoreFromExternal(context: Context): Int {
+        val extBackup = File(EXTERNAL_BACKUP_PATH)
+        if (!extBackup.exists() || extBackup.length() <= 1024) return -1
+        return synchronized(backupLock) {
+            try {
+                db?.close()
+                db = null
+                val dbFile = context.getDatabasePath(DB_NAME)
+                dbFile.parentFile?.mkdirs()
+                extBackup.inputStream().use { input ->
+                    dbFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
+                ensureWordOverrideJsonTable()
+                reloadGlyphRules()
+                getWordOverrideCount()
+            } catch (_: Exception) {
+                -1
+            }
         }
     }
 

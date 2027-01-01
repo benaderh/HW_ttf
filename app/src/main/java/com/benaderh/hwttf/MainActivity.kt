@@ -175,7 +175,8 @@ class MainActivity : AppCompatActivity() {
             "استيراد تعديلات (لصق JSON)",
             "🚩 نسخ علامات المراجعة ($flagCount علامة)",
             "مسح علامات المراجعة ($flagCount)",
-            "🗄️ نسخ قاعدة البيانات SQLite إلى QuranHW ($ruleCount قاعدة)"
+            "🗄️ نسخ قاعدة البيانات SQLite إلى QuranHW ($ruleCount قاعدة)",
+            "📥 استعادة قاعدة البيانات SQLite من QuranHW"
         )
         AlertDialog.Builder(this)
             .setTitle("حفظ ونقل ($count) | 🚩 ($flagCount) | SQLite ($ruleCount)")
@@ -233,6 +234,16 @@ class MainActivity : AppCompatActivity() {
                         val path = MushafDb.exportDatabaseToExternal(this)
                         val msg = if (path != null) "تم الحفظ في: $path" else "تعذر الحفظ — تأكد من صلاحية التخزين"
                         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    6 -> {
+                        val n = MushafDb.restoreFromExternal(this)
+                        if (n >= 0) {
+                            val total = MushafRepository.reloadOverridesFromDb(this)
+                            refreshAllPages()
+                            android.widget.Toast.makeText(this, "تمت الاستعادة بنجاح ($total تعديل)", android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            android.widget.Toast.makeText(this, "لم يُعثر على QuranHW/mushaf_rules_backup.sqlite أو لا توجد صلاحية قراءة", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }

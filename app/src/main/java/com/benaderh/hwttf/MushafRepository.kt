@@ -174,6 +174,11 @@ object MushafRepository {
         return ja
     }
 
+    fun reloadOverridesFromDb(context: Context): Int {
+        loadOverrides(context)
+        return overrides.size
+    }
+
     private fun overrideToJson(v: WordOverride): String {
         val obj = JSONObject()
         obj.put("t", v.text)
