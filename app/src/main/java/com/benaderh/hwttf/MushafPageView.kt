@@ -699,14 +699,26 @@ class MushafPageView @JvmOverloads constructor(
                         continue
                     }
 
-                    // لِأٓ... (laa02, gid=578, e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): color left alif orange ('3') when in tajweed mode
+                    // لِأٓ... (laa02, gid=578, e.g. لِأٓدَمَ, لِأٓيَٰتِنَا): color full diagonal left alif using editable color of أ (defaults to orange '3')
                     if (tajweed && effLayer == 0 && effGid == 578 && word.contains("لِأٓ")) {
+                        val alefIdx = word.indexOf('أ', charIdx).takeIf { it >= 0 } ?: charIdx
+                        val alefCode = MushafTajweed.colorCodeForGlyph(word, wSpec, 0, alefIdx, riwaya, isFirstWord, prevWord, nextWord)
+                        val alefClip = android.graphics.Path().apply {
+                            moveTo(0f, -1300f)
+                            lineTo(480f, -1300f) // stay left of hamza (x=526..823, y=984..1324)
+                            lineTo(480f, -940f)
+                            lineTo(800f, -520f)  // cover full diagonal alif down to crossing (y=537)
+                            lineTo(620f, -490f)
+                            lineTo(250f, -800f)
+                            lineTo(0f, -850f)
+                            close()
+                        }
                         canvas.save()
                         canvas.translate(xPos, yPos)
                         canvas.scale(scale, scale)
                         canvas.drawPath(path, paint)
-                        canvas.clipRect(20f, -1700f, 520f, 400f)
-                        paint.color = MushafTajweed.colorFor('3', darkMode)
+                        canvas.clipPath(alefClip)
+                        paint.color = MushafTajweed.colorFor(if (alefCode != '.') alefCode else '3', darkMode)
                         canvas.drawPath(path, paint)
                         canvas.restore()
                         continue
