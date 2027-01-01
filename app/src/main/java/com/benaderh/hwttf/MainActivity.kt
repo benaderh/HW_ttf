@@ -118,6 +118,45 @@ class MainActivity : AppCompatActivity() {
         updateButtons()
     }
 
+    private var askedAllFilesAccess = false
+
+    private fun hasAllFilesAccess(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            android.os.Environment.isExternalStorageManager()
+        } else {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun openAllFilesAccessSettings() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                val intent = android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                } catch (_: Exception) {
+                }
+            }
+        } else {
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ),
+                102
+            )
+        }
+    }
+
     private fun requestImagePermissionIfNeeded() {
         val perm = if (android.os.Build.VERSION.SDK_INT >= 33) {
             android.Manifest.permission.READ_MEDIA_IMAGES
@@ -126,6 +165,32 @@ class MainActivity : AppCompatActivity() {
         }
         if (androidx.core.content.ContextCompat.checkSelfPermission(this, perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(perm), 101)
+        }
+        if (!hasAllFilesAccess() && !askedAllFilesAccess) {
+            askedAllFilesAccess = true
+            AlertDialog.Builder(this)
+                .setTitle("صلاحية قراءة وكتابة قاعدة البيانات")
+                .setMessage("لقراءة وحفظ قاعدة البيانات SQLite في مجلد:\n/storage/emulated/0/QuranHW/\nيرجى تفعيل صلاحية «الوصول إلى جميع الملفات» لهذا التطبيق.")
+                .setPositiveButton("فتح الإعدادات") { _, _ -> openAllFilesAccessSettings() }
+                .setNegativeButton("لاحقًا", null)
+                .show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // After granting All Files Access, automatically restore QuranHW/mushaf_rules_backup.sqlite if local DB is empty
+        if (hasAllFilesAccess() && MushafRepository.getOverrideCount() == 0 && MushafDb.getGlyphRuleCount() == 0) {
+            val n = MushafDb.restoreFromExternal(this)
+            if (n > 0) {
+                val total = MushafRepository.reloadOverridesFromDb(this)
+                refreshAllPages()
+                android.widget.Toast.makeText(
+                    this,
+                    "تمت استعادة قاعدة البيانات تلقائيًا ($total تعديل)",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -231,18 +296,28 @@ class MainActivity : AppCompatActivity() {
                         android.widget.Toast.makeText(this, "تم مسح علامات المراجعة", android.widget.Toast.LENGTH_SHORT).show()
                     }
                     5 -> {
-                        val path = MushafDb.exportDatabaseToExternal(this)
-                        val msg = if (path != null) "تم الحفظ في: $path" else "تعذر الحفظ — تأكد من صلاحية التخزين"
-                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                        if (!hasAllFilesAccess()) {
+                            openAllFilesAccessSettings()
+                            android.widget.Toast.makeText(this, "يرجى تفعيل صلاحية الوصول لجميع الملفات أولًا", android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            val path = MushafDb.exportDatabaseToExternal(this)
+                            val msg = if (path != null) "تم الحفظ في: $path" else "تعذر الحفظ في مجلد QuranHW"
+                            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                     6 -> {
-                        val n = MushafDb.restoreFromExternal(this)
-                        if (n >= 0) {
-                            val total = MushafRepository.reloadOverridesFromDb(this)
-                            refreshAllPages()
-                            android.widget.Toast.makeText(this, "تمت الاستعادة بنجاح ($total تعديل)", android.widget.Toast.LENGTH_LONG).show()
+                        if (!hasAllFilesAccess()) {
+                            openAllFilesAccessSettings()
+                            android.widget.Toast.makeText(this, "يرجى تفعيل صلاحية الوصول لجميع الملفات أولًا", android.widget.Toast.LENGTH_LONG).show()
                         } else {
-                            android.widget.Toast.makeText(this, "لم يُعثر على QuranHW/mushaf_rules_backup.sqlite أو لا توجد صلاحية قراءة", android.widget.Toast.LENGTH_LONG).show()
+                            val n = MushafDb.restoreFromExternal(this)
+                            if (n >= 0) {
+                                val total = MushafRepository.reloadOverridesFromDb(this)
+                                refreshAllPages()
+                                android.widget.Toast.makeText(this, "تمت الاستعادة بنجاح ($total تعديل)", android.widget.Toast.LENGTH_LONG).show()
+                            } else {
+                                android.widget.Toast.makeText(this, "لم يُعثر على QuranHW/mushaf_rules_backup.sqlite", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 }
