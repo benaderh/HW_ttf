@@ -28,6 +28,7 @@ data class GlyphRule(
  */
 object MushafDb {
     private const val DB_NAME = "mushaf_rules.sqlite"
+    private const val EXTERNAL_BACKUP_PATH = "/storage/emulated/0/QuranHW/mushaf_rules_backup.sqlite"
     private var db: SQLiteDatabase? = null
 
     // Fast in-memory cache keyed by "$riwaya:$baseGid:$markGid:$flags"
@@ -41,18 +42,86 @@ object MushafDb {
         val dbFile = context.getDatabasePath(DB_NAME)
         dbFile.parentFile?.mkdirs()
         if (!dbFile.exists()) {
-            try {
-                context.assets.open(DB_NAME).use { input ->
-                    dbFile.outputStream().use { output -> input.copyTo(output) }
+            // Auto-restore from external QuranHW backup if the user previously uninstalled & reinstalled
+            val extBackup = File(EXTERNAL_BACKUP_PATH)
+            val restored = try {
+                if (extBackup.exists() && extBackup.length() > 1024) {
+                    extBackup.inputStream().use { input ->
+                        dbFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    true
+                } else {
+                    false
                 }
             } catch (_: Exception) {
-                return
+                false
+            }
+            if (!restored) {
+                try {
+                    context.assets.open(DB_NAME).use { input ->
+                        dbFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                } catch (_: Exception) {
+                    return
+                }
             }
         }
         try {
             db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
+            ensureWordOverrideJsonTable()
             reloadGlyphRules()
         } catch (_: Exception) {
+        }
+    }
+
+    private fun ensureWordOverrideJsonTable() {
+        val database = db ?: return
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS word_override_json (" +
+                "k TEXT PRIMARY KEY, " +
+                "v TEXT NOT NULL" +
+                ")"
+        )
+    }
+
+    fun saveWordOverrideJson(context: Context, key: String, json: String, backup: Boolean = true) {
+        val database = db ?: return
+        val cv = ContentValues().apply {
+            put("k", key)
+            put("v", json)
+        }
+        database.insertWithOnConflict("word_override_json", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        if (backup) exportDatabaseToExternal(context)
+    }
+
+    fun deleteWordOverrideJson(context: Context, key: String) {
+        val database = db ?: return
+        database.delete("word_override_json", "k=?", arrayOf(key))
+        exportDatabaseToExternal(context)
+    }
+
+    fun loadAllWordOverridesJson(): HashMap<String, String> {
+        val out = HashMap<String, String>()
+        val database = db ?: return out
+        try {
+            database.rawQuery("SELECT k, v FROM word_override_json", null).use { c ->
+                while (c.moveToNext()) {
+                    out[c.getString(0)] = c.getString(1)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    fun getWordOverrideCount(): Int {
+        val database = db ?: return 0
+        return try {
+            database.rawQuery("SELECT COUNT(*) FROM word_override_json", null).use { c ->
+                if (c.moveToFirst()) c.getInt(0) else 0
+            }
+        } catch (_: Exception) {
+            0
         }
     }
 

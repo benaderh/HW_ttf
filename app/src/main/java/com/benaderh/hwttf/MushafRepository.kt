@@ -174,24 +174,59 @@ object MushafRepository {
         return ja
     }
 
+    private fun overrideToJson(v: WordOverride): String {
+        val obj = JSONObject()
+        obj.put("t", v.text)
+        obj.put("s", v.spec)
+        intArrayToJsonArray(v.dx)?.let { obj.put("dx", it) }
+        intArrayToJsonArray(v.dy)?.let { obj.put("dy", it) }
+        return obj.toString()
+    }
+
     private fun loadOverrides(context: Context) {
         overrides.clear()
-        val file = java.io.File(context.filesDir, OVERRIDES_FILE)
-        if (!file.exists()) return
-        try {
-            val root = JSONObject(file.readText(Charsets.UTF_8))
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val obj = root.getJSONObject(k)
+        // 1. Load directly from SQLite (survives uninstall via QuranHW/mushaf_rules_backup.sqlite)
+        val dbMap = MushafDb.loadAllWordOverridesJson()
+        for ((k, vStr) in dbMap) {
+            try {
+                val obj = JSONObject(vStr)
                 overrides[k] = WordOverride(
                     text = obj.getString("t"),
                     spec = obj.getString("s"),
                     dx = jsonArrayToIntArray(obj.optJSONArray("dx")),
                     dy = jsonArrayToIntArray(obj.optJSONArray("dy"))
                 )
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
+        }
+
+        // 2. Automatic one-time migration from legacy mushaf_overrides.json (keeps all already-reviewed pages 1–10!)
+        val file = java.io.File(context.filesDir, OVERRIDES_FILE)
+        if (file.exists()) {
+            var migrated = 0
+            try {
+                val root = JSONObject(file.readText(Charsets.UTF_8))
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val obj = root.getJSONObject(k)
+                    val ov = WordOverride(
+                        text = obj.getString("t"),
+                        spec = obj.getString("s"),
+                        dx = jsonArrayToIntArray(obj.optJSONArray("dx")),
+                        dy = jsonArrayToIntArray(obj.optJSONArray("dy"))
+                    )
+                    if (!overrides.containsKey(k)) {
+                        overrides[k] = ov
+                        MushafDb.saveWordOverrideJson(context, k, overrideToJson(ov), backup = false)
+                        migrated++
+                    }
+                }
+                if (migrated > 0) {
+                    MushafDb.exportDatabaseToExternal(context)
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -228,7 +263,15 @@ object MushafRepository {
     }
 
     private fun persistOverrides(context: Context) {
-        java.io.File(context.filesDir, OVERRIDES_FILE).writeText(exportOverridesJson(), Charsets.UTF_8)
+        // Sync every override to SQLite and automatically back up to /storage/emulated/0/QuranHW/mushaf_rules_backup.sqlite
+        for ((k, v) in overrides) {
+            MushafDb.saveWordOverrideJson(context, k, overrideToJson(v), backup = false)
+        }
+        MushafDb.exportDatabaseToExternal(context)
+        try {
+            java.io.File(context.filesDir, OVERRIDES_FILE).writeText(exportOverridesJson(), Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
     }
 
     private fun isTrailingNonWordChar(ch: Char): Boolean {
@@ -441,7 +484,9 @@ object MushafRepository {
     }
 
     fun clearWordOverride(context: Context, riwaya: String, page: Int, lineIdx: Int, wordIdx: Int) {
-        overrides.remove(overrideKey(riwaya, page, lineIdx, wordIdx))
+        val k = overrideKey(riwaya, page, lineIdx, wordIdx)
+        overrides.remove(k)
+        MushafDb.deleteWordOverrideJson(context, k)
         persistOverrides(context)
     }
 
