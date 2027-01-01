@@ -263,11 +263,12 @@ object MushafRepository {
     }
 
     private fun persistOverrides(context: Context) {
-        // Sync every override to SQLite and automatically back up to /storage/emulated/0/QuranHW/mushaf_rules_backup.sqlite
+        // Fast single SQLite transaction + background external backup (never blocks the UI thread)
+        val batch = HashMap<String, String>(overrides.size)
         for ((k, v) in overrides) {
-            MushafDb.saveWordOverrideJson(context, k, overrideToJson(v), backup = false)
+            batch[k] = overrideToJson(v)
         }
-        MushafDb.exportDatabaseToExternal(context)
+        MushafDb.saveWordOverridesBatch(context, batch)
         try {
             java.io.File(context.filesDir, OVERRIDES_FILE).writeText(exportOverridesJson(), Charsets.UTF_8)
         } catch (_: Exception) {
